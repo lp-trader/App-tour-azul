@@ -138,11 +138,11 @@ ${prelaunchHeaderButtonHtml}
           type="button" 
           id="btn-nav-admin" 
           onclick="if(window.openAdminPanel){ window.openAdminPanel(); } else if(window.openAdminCandidatos){ window.openAdminCandidatos(); } else { window.location.hash = '#/admin'; }" 
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-bold transition-all cursor-pointer shrink-0 border border-slate-200 active:scale-95 shadow-2xs"
+          class="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-[10px] sm:text-xs font-bold transition-all cursor-pointer shrink-0 border border-slate-200 active:scale-95 shadow-2xs whitespace-nowrap"
           title="Panel de Administración (Viajes de Noviembre, Clientes, Guías)"
         >
-          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span>🛡️ Panel Admin</span>
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+          <span>🛡️ <span class="hidden sm:inline">Panel </span>Admin</span>
         </button>
         <!-- Eslogan Tour Azul: Tu escapada perfecta (Oculto en móviles para evitar colisiones y que no tape nada) -->
         <div id="header-slogan" class="hidden lg:flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full bg-sky-50/90 border border-sky-200/90 shadow-2xs shrink-0">
@@ -188,12 +188,22 @@ ${prelaunchHeaderButtonHtml}
           Salimos desde Barquisimeto, Cabudare y Yaracuy
         </p>
 
-        <!-- CTA Button -->
-        <div class="pt-4">
-          <a href="#viajes" class="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-white text-tour-navy font-title font-black uppercase text-sm tracking-wider shadow-lg hover:shadow-2xl hover:scale-105 active:scale-95 transition-all">
+        <!-- CTA Buttons (Supervisibles y en armonía con la portada) -->
+        <div class="pt-4 flex flex-wrap items-center justify-center gap-3">
+          <a href="#viajes" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-white text-tour-navy font-title font-black uppercase text-xs sm:text-sm tracking-wider shadow-lg hover:shadow-2xl hover:scale-105 active:scale-95 transition-all">
             <span>Ver viajes</span>
             <i data-lucide="arrow-down" class="w-4 h-4 text-tour-blue"></i>
           </a>
+          <button
+            type="button"
+            id="btn-hero-postulate-guia"
+            onclick="showRecruitmentView()"
+            class="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-tour-yellow hover:bg-yellow-300 text-tour-navy font-title font-black uppercase text-xs sm:text-sm tracking-wider shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all cursor-pointer border-2 border-white/70"
+          >
+            <span>💼</span>
+            <span>Postúlate para guía AQUÍ</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 text-tour-navy"></i>
+          </button>
         </div>
       </div>
 

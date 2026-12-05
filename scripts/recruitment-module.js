@@ -17,12 +17,11 @@ export const prelaunchHeaderButtonHtml = `
           type="button" 
           id="btn-nav-unete-equipo" 
           onclick="showRecruitmentView()" 
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 text-tour-blue text-xs font-bold transition-all cursor-pointer shrink-0 border border-sky-200 active:scale-95 shadow-2xs"
+          class="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-tour-yellow hover:bg-yellow-300 text-tour-navy text-[10px] sm:text-xs font-extrabold transition-all cursor-pointer shrink-0 border border-amber-300 active:scale-95 shadow-xs whitespace-nowrap"
           title="Convocatoria abierta para futuros guías y coordinadores de Tour Azul"
         >
           <span>💼</span>
-          <span class="sm:hidden">Postúlate</span>
-          <span class="hidden sm:inline">Únete al equipo</span>
+          <span>Postúlate para guía AQUÍ</span>
         </button>
 `;
 
@@ -118,11 +117,11 @@ export const bottomCtaDestinosHtml = `
       <button
         type="button"
         onclick="showRecruitmentView()"
-        class="shrink-0 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-tour-blue to-tour-caribe hover:opacity-95 text-white font-title font-black uppercase text-xs sm:text-sm tracking-wider shadow-lg hover:shadow-xl transition active:scale-95 cursor-pointer flex items-center gap-2"
+        class="shrink-0 px-6 py-3.5 rounded-2xl bg-tour-yellow hover:bg-yellow-300 text-tour-navy font-title font-black uppercase text-xs sm:text-sm tracking-wider shadow-lg hover:shadow-xl transition active:scale-95 cursor-pointer flex items-center gap-2 border border-amber-300"
       >
         <span>💼</span>
-        <span>Postularme como Guía</span>
-        <i data-lucide="arrow-right" class="w-4 h-4 text-tour-yellow"></i>
+        <span>Postúlate para guía AQUÍ</span>
+        <i data-lucide="arrow-right" class="w-4 h-4 text-tour-navy"></i>
       </button>
     </div>
   </section>
