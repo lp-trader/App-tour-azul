@@ -6,6 +6,10 @@ export default function App() {
     const hash = window.location.hash.toLowerCase();
     return hash.includes('admin') || hash.includes('candidatos');
   });
+  const [initialAdminTab, setInitialAdminTab] = useState<'reservas' | 'candidatos'>(() => {
+    const hash = window.location.hash.toLowerCase();
+    return hash.includes('candidatos') ? 'candidatos' : 'reservas';
+  });
 
   const getStoredToken = (): string | null => {
     return sessionStorage.getItem('tour_azul_admin_token') ||
@@ -67,13 +71,15 @@ export default function App() {
   }, []);
 
   // Abrir solicitud de acceso admin
-  const requestAdminAccess = () => {
+  const requestAdminAccess = (targetTab: 'reservas' | 'candidatos' = 'reservas') => {
+    setInitialAdminTab(targetTab);
     const token = getStoredToken();
     if (token) {
       setIsAuthenticated(true);
       setIsAdminView(true);
-      if (!window.location.hash.includes('admin')) {
-        window.history.pushState(null, '', '#/admin-candidatos');
+      const targetHash = targetTab === 'candidatos' ? '#/admin-candidatos' : '#/admin';
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
       }
     } else {
       setPasswordInput('');
@@ -87,6 +93,7 @@ export default function App() {
       const hash = window.location.hash.toLowerCase();
       const shouldBeAdmin = hash.includes('admin') || hash.includes('candidatos');
       if (shouldBeAdmin) {
+        setInitialAdminTab(hash.includes('candidatos') ? 'candidatos' : 'reservas');
         const token = getStoredToken();
         if (token) {
           setIsAuthenticated(true);
@@ -102,7 +109,7 @@ export default function App() {
     };
 
     const handleCustomOpen = () => {
-      requestAdminAccess();
+      requestAdminAccess('candidatos');
     };
 
     window.addEventListener('hashchange', handleHashChange);
@@ -110,10 +117,10 @@ export default function App() {
 
     // Exponer globalmente para botones en HTML vanilla
     (window as any).openAdminPanel = () => {
-      requestAdminAccess();
+      requestAdminAccess('reservas');
     };
     (window as any).openAdminCandidatos = () => {
-      requestAdminAccess();
+      requestAdminAccess('candidatos');
     };
 
     return () => {
@@ -145,9 +152,12 @@ export default function App() {
       if (header) header.style.display = '';
       if (main) main.style.display = '';
       if (footer) footer.style.display = '';
-      if (vistaRec && window.location.hash === '#unete-al-equipo') {
-        vistaRec.style.display = 'block';
-        if (main) main.style.display = 'none';
+      if (vistaRec) {
+        vistaRec.style.display = '';
+        if (window.location.hash === '#unete-al-equipo') {
+          vistaRec.classList.remove('hidden');
+          if (main) main.classList.add('hidden');
+        }
       }
       if (demoBanner) demoBanner.style.display = '';
       if (waFloat) waFloat.style.display = '';
@@ -246,7 +256,8 @@ export default function App() {
       <AdminPanel 
         onBack={handleCloseAdmin} 
         onLogout={handleLogout} 
-        authToken={authToken} 
+        authToken={authToken}
+        initialTab={initialAdminTab}
       />
     );
   }
@@ -258,7 +269,7 @@ export default function App() {
         <button
           type="button"
           id="btn-flotante-admin-panel"
-          onClick={requestAdminAccess}
+          onClick={() => requestAdminAccess('reservas')}
           className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-700 via-sky-600 to-blue-800 hover:from-blue-800 hover:to-sky-700 text-white font-bold text-xs sm:text-sm shadow-xl hover:shadow-2xl border-2 border-white/60 backdrop-blur-md transition-all active:scale-95 cursor-pointer group"
           title="Abrir Panel de Administración Tour Azul (Noviembre & Clientes)"
         >

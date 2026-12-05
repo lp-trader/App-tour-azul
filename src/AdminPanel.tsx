@@ -128,10 +128,15 @@ interface AdminPanelProps {
   onBack?: () => void;
   onLogout?: () => void;
   authToken?: string | null;
+  initialTab?: 'reservas' | 'viajes' | 'clientes' | 'candidatos' | 'config';
 }
 
-export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authToken }) => {
-  const [activeTab, setActiveTab] = useState<'reservas' | 'viajes' | 'clientes' | 'candidatos' | 'config'>('reservas');
+export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authToken, initialTab = 'reservas' }) => {
+  const [activeTab, setActiveTab] = useState<'reservas' | 'viajes' | 'clientes' | 'candidatos' | 'config'>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Datos de todas las reservas registradas por clientes
   const [reservas, setReservas] = useState<ReservaCompleta[]>([]);
@@ -268,11 +273,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
     }
   }, []);
 
-  // Cargar Candidatos
+  // Cargar Candidatos (sincronizados en vivo con servidor y Google Sheets)
   const cargarCandidatos = useCallback(async () => {
     setCargandoCandidatos(true);
     try {
-      const res = await fetch('/api/candidatos?sync=false');
+      const res = await fetch('/api/candidatos');
       if (res.ok) {
         const data = await res.json();
         if (data.ok && Array.isArray(data.candidatos)) {
@@ -485,6 +490,51 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
       }
     } catch (e) {
       console.warn('Error actualizando estado de pago:', e);
+    }
+  };
+
+  // Actualizar estado de un candidato (guía postulante)
+  const handleCambiarEstadoCandidato = async (idCandidato: string, nuevoEstado: string) => {
+    setCandidatos(prev => prev.map(c => {
+      if (String(c.id || c.codigo || c.Código) === String(idCandidato)) {
+        return { ...c, estado: nuevoEstado, Estado: nuevoEstado };
+      }
+      return c;
+    }));
+    if (candidatoSeleccionado && String(candidatoSeleccionado.id || candidatoSeleccionado.codigo || candidatoSeleccionado.Código) === String(idCandidato)) {
+      setCandidatoSeleccionado({ ...candidatoSeleccionado, estado: nuevoEstado, Estado: nuevoEstado });
+    }
+
+    try {
+      const res = await fetch(`/api/candidatos/${encodeURIComponent(idCandidato)}`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ estado: nuevoEstado })
+      });
+      if (res.ok) {
+        await cargarCandidatos();
+      }
+    } catch (e) {
+      console.warn('Error actualizando estado de candidato:', e);
+    }
+  };
+
+  // Eliminar postulación de candidato
+  const handleEliminarCandidato = async (idCandidato: string, nombreCandidato: string) => {
+    if (!window.confirm(`¿Deseas eliminar la postulación de "${nombreCandidato}" (${idCandidato})?`)) return;
+
+    setCandidatos(prev => prev.filter(c => String(c.id || c.codigo || c.Código) !== String(idCandidato)));
+    if (candidatoSeleccionado && String(candidatoSeleccionado.id || candidatoSeleccionado.codigo || candidatoSeleccionado.Código) === String(idCandidato)) {
+      setCandidatoSeleccionado(null);
+    }
+
+    try {
+      await fetch(`/api/candidatos/${encodeURIComponent(idCandidato)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+    } catch (e) {
+      console.warn('Error eliminando candidato:', e);
     }
   };
 
@@ -846,6 +896,51 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
       (c.ultimoDestino && c.ultimoDestino.toLowerCase().includes(q))
     );
   }, [clientes, busquedaCliente]);
+
+  // Métricas y filtrado de postulaciones de guías
+  const metricasCandidatos = useMemo(() => {
+    let recibidas = 0;
+    let enProceso = 0;
+    let seleccionadas = 0;
+    candidatos.forEach(c => {
+      const st = String(c.estado || c.Estado || 'Recibida').toLowerCase();
+      if (st.includes('selecc')) seleccionadas++;
+      else if (st.includes('contact') || st.includes('entrev')) enProceso++;
+      else if (!st.includes('descart')) recibidas++;
+    });
+    return {
+      total: candidatos.length,
+      recibidas,
+      enProceso,
+      seleccionadas
+    };
+  }, [candidatos]);
+
+  const candidatosFiltrados = useMemo(() => {
+    const q = busquedaCandidato.toLowerCase().trim();
+    return candidatos.filter(c => {
+      const nom = String(c.nombre || c.Nombre || '').toLowerCase();
+      const tel = String(c.telefono || c.Teléfono || '').toLowerCase();
+      const zon = String(c.zona || c.Zona || '').toLowerCase();
+      const cod = String(c.id || c.codigo || c.Código || '').toLowerCase();
+      const mot = String(c.motivacion || c.Motivación || '').toLowerCase();
+      const est = String(c.estado || c.Estado || 'Recibida');
+
+      if (filtroEstadoCandidato !== 'todos' && est.toLowerCase() !== filtroEstadoCandidato.toLowerCase()) {
+        return false;
+      }
+      if (!q) return true;
+      return nom.includes(q) || tel.includes(q) || zon.includes(q) || cod.includes(q) || mot.includes(q);
+    });
+  }, [candidatos, busquedaCandidato, filtroEstadoCandidato]);
+
+  // Helper WhatsApp Venezuela
+  const formatWaUrl = (telRaw?: string, msg?: string) => {
+    const clean = String(telRaw || '').replace(/[^0-9]/g, '');
+    if (!clean) return '#';
+    const withCountry = clean.startsWith('58') ? clean : `58${clean.replace(/^0/, '')}`;
+    return msg ? `https://wa.me/${withCountry}?text=${encodeURIComponent(msg)}` : `https://wa.me/${withCountry}`;
+  };
 
   // Copiar teléfonos de clientes
   const handleCopiarTelefonos = () => {
@@ -2083,18 +2178,72 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
         )}
 
         {/* ============================================================== */}
-        {/* PESTAÑA 3: POSTULACIONES DE GUÍAS (EN SEGUNDO PLANO)           */}
+        {/* PESTAÑA 3: POSTULACIONES DE GUÍAS                              */}
         {/* ============================================================== */}
         {activeTab === 'candidatos' && (
           <div className="space-y-4">
+            {/* Tarjetas resumen de postulaciones */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Total Postulaciones
+                </span>
+                <div className="text-2xl font-black text-tour-navy font-title mt-1">
+                  {metricasCandidatos.total}
+                </div>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Aspirantes registrados
+                </span>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Nuevas / Recibidas
+                </span>
+                <div className="text-2xl font-black text-tour-blue font-title mt-1">
+                  {metricasCandidatos.recibidas}
+                </div>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Pendientes por revisar
+                </span>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                  En Seguimiento
+                </span>
+                <div className="text-2xl font-black text-amber-600 font-title mt-1">
+                  {metricasCandidatos.enProceso}
+                </div>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Contactadas / Entrevistadas
+                </span>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                  Seleccionadas
+                </span>
+                <div className="text-2xl font-black text-emerald-600 font-title mt-1">
+                  {metricasCandidatos.seleccionadas}
+                </div>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Listas para equipo de guías
+                </span>
+              </div>
+            </div>
+
             <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <h2 className="font-title font-black text-lg md:text-xl uppercase text-slate-900">
-                    Convocatoria y Postulaciones de Personal
+                  <h2 className="font-title font-black text-lg md:text-xl uppercase text-slate-900 flex items-center gap-2">
+                    <span>Postulaciones de Futuros Guías</span>
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-bold font-sans">
+                      {candidatosFiltrados.length} de {candidatos.length}
+                    </span>
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Aspirantes que completaron el formulario «Únete al equipo».
+                    Registros del formulario «Únete al equipo». Al finalizar su postulación, cada aspirante recibe enlace directo a WhatsApp para enviar su foto tipo carnet.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -2108,28 +2257,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
                   <button
                     type="button"
                     onClick={cargarCandidatos}
-                    className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition"
+                    disabled={cargandoCandidatos}
+                    className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer disabled:opacity-50"
                   >
-                    🔄 Refrescar
+                    {cargandoCandidatos ? '🔄 Consultando...' : '🔄 Refrescar'}
                   </button>
                 </div>
               </div>
 
               {/* Búsqueda y Filtro de Estado */}
               <div className="flex flex-wrap items-center gap-3">
-                <input
-                  type="text"
-                  value={busquedaCandidato}
-                  onChange={(e) => setBusquedaCandidato(e.target.value)}
-                  placeholder="Buscar aspirante por nombre, teléfono o zona..."
-                  className="flex-1 min-w-[200px] px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs"
-                />
+                <div className="relative flex-1 min-w-[220px]">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs">
+                    🔍
+                  </span>
+                  <input
+                    type="text"
+                    value={busquedaCandidato}
+                    onChange={(e) => setBusquedaCandidato(e.target.value)}
+                    placeholder="Buscar aspirante por nombre, teléfono, zona o código..."
+                    className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none focus:ring-2 focus:ring-tour-blue focus:bg-white"
+                  />
+                  {busquedaCandidato && (
+                    <button
+                      type="button"
+                      onClick={() => setBusquedaCandidato('')}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
                 <select
                   value={filtroEstadoCandidato}
                   onChange={(e) => setFiltroEstadoCandidato(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold"
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold cursor-pointer"
                 >
-                  <option value="todos">Todos los estados</option>
+                  <option value="todos">Todos los estados ({candidatos.length})</option>
                   <option value="Recibida">Recibida</option>
                   <option value="Contactada">Contactada</option>
                   <option value="Entrevistada">Entrevistada</option>
@@ -2146,54 +2310,311 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
                   <div className="w-8 h-8 border-3 border-tour-blue border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
                   <p className="text-xs font-semibold">Cargando postulaciones...</p>
                 </div>
-              ) : candidatos.length === 0 ? (
-                <div className="py-16 text-center text-slate-400">
-                  <p className="text-base font-bold text-slate-600">No hay postulaciones registradas aún</p>
+              ) : candidatosFiltrados.length === 0 ? (
+                <div className="py-16 text-center text-slate-400 p-6">
+                  <span className="text-3xl mb-2 block">💼</span>
+                  <p className="text-base font-bold text-slate-600">
+                    {candidatos.length === 0
+                      ? 'No hay postulaciones registradas aún'
+                      : 'No hay postulaciones que coincidan con el filtro'}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Cuando los futuros guías completen el formulario «Únete al equipo», aparecerán aquí automáticamente.
+                  </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 text-slate-600 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200">
                       <tr>
-                        <th className="py-3 px-3">Código</th>
-                        <th className="py-3 px-3">Nombre</th>
-                        <th className="py-3 px-3">Edad</th>
-                        <th className="py-3 px-3">Teléfono</th>
-                        <th className="py-3 px-3">Zona</th>
-                        <th className="py-3 px-3">Disponibilidad</th>
-                        <th className="py-3 px-3">Estado</th>
+                        <th className="py-3 px-3">Código / Fecha</th>
+                        <th className="py-3 px-3">Aspirante</th>
+                        <th className="py-3 px-3">WhatsApp</th>
+                        <th className="py-3 px-3">Zona & Punto</th>
+                        <th className="py-3 px-3">Experiencia & Disp.</th>
+                        <th className="py-3 px-3">Foto</th>
+                        <th className="py-3 px-3 text-center">Estado</th>
+                        <th className="py-3 px-3 text-center">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {candidatos.map((c, idx) => (
-                        <tr key={idx} className="hover:bg-sky-50/50 transition">
-                          <td className="py-3 px-3 font-mono font-bold text-slate-500">{c.id || c.codigo}</td>
-                          <td className="py-3 px-3 font-bold text-slate-900">{c.nombre || c.Nombre}</td>
-                          <td className="py-3 px-3">{c.edad || c.Edad || '--'}</td>
-                          <td className="py-3 px-3">
-                            <a
-                              href={`https://wa.me/${String(c.telefono || c.Teléfono || '').replace(/[^0-9]/g, '')}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-emerald-700 font-bold hover:underline"
-                            >
-                              {c.telefono || c.Teléfono}
-                            </a>
-                          </td>
-                          <td className="py-3 px-3 text-slate-600">{c.zona || c.Zona || 'Lara'}</td>
-                          <td className="py-3 px-3 text-slate-600">{c.disponibilidad || 'Fines de semana'}</td>
-                          <td className="py-3 px-3">
-                            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]">
-                              {c.estado || c.Estado || 'Recibida'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                      {candidatosFiltrados.map((c, idx) => {
+                        const cod = String(c.id || c.codigo || c.Código || `POST-${idx}`);
+                        const nom = String(c.nombre || c.Nombre || 'Sin nombre');
+                        const tel = String(c.telefono || c.Teléfono || '');
+                        const est = String(c.estado || c.Estado || 'Recibida');
+                        const rawFoto = String(c.fotoUrl || c.foto || c.Foto || '');
+                        const hasRealPhoto =
+                          rawFoto.startsWith('data:image') ||
+                          rawFoto.startsWith('http') ||
+                          rawFoto.startsWith('/uploads') ||
+                          rawFoto.startsWith('/api/candidatos/');
+                        const waGreeting = `¡Hola ${nom}! Te contactamos de Tour Azul por tu postulación de guía (${cod}).`;
+
+                        return (
+                          <tr key={cod} className="hover:bg-sky-50/50 transition">
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span className="font-mono font-bold text-slate-800 block text-[11px]">
+                                {cod.length > 18 ? `${cod.slice(0, 14)}...` : cod}
+                              </span>
+                              <span className="text-[10px] text-slate-400 block">
+                                {c.fecha || c.Fecha || 'Reciente'}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              <span className="font-bold text-slate-900 block">{nom}</span>
+                              <span className="text-[11px] text-slate-500">
+                                {c.edad || c.Edad || '--'} años
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {tel && tel !== '--' ? (
+                                <a
+                                  href={formatWaUrl(tel, waGreeting)}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-900 font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 transition"
+                                >
+                                  <span>💬</span>
+                                  <span>{tel}</span>
+                                </a>
+                              ) : (
+                                <span className="text-slate-400 italic">Sin teléfono</span>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3 max-w-[180px]">
+                              <span className="font-semibold text-slate-800 block truncate">
+                                📍 {c.zona || c.Zona || 'Lara'}
+                              </span>
+                              <span className="text-[10px] text-slate-500 block truncate">
+                                {c.punto_partida || c['Punto de partida'] || 'Sin especificar'}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-3 max-w-[220px]">
+                              <span className="text-[11px] text-slate-800 block truncate">
+                                {c.experiencia || c.Experiencia || '--'}
+                              </span>
+                              <span className="text-[10px] text-slate-500 block truncate">
+                                {c.disponibilidad || c.Disponibilidad || 'Fines de semana'}
+                              </span>
+                              {(c.talento || c.Talento) && (
+                                <span className="text-[10px] text-tour-blue font-semibold block truncate mt-0.5" title={c.talento || c.Talento}>
+                                  🤭 {c.talento || c.Talento}
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {hasRealPhoto ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setCandidatoSeleccionado(c)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 text-tour-blue border border-sky-200 text-[11px] font-bold hover:bg-sky-100 cursor-pointer"
+                                >
+                                  <span>📷</span>
+                                  <span>Ver foto</span>
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                  📸 Carnet por WA
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <select
+                                value={est}
+                                onChange={(e) => handleCambiarEstadoCandidato(cod, e.target.value)}
+                                className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer transition ${
+                                  est.toLowerCase().includes('selecc')
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : est.toLowerCase().includes('entrev')
+                                      ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                      : est.toLowerCase().includes('contact')
+                                        ? 'bg-sky-100 text-sky-800 border-sky-300'
+                                        : est.toLowerCase().includes('descart')
+                                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                          : 'bg-purple-100 text-purple-800 border-purple-300'
+                                }`}
+                              >
+                                <option value="Recibida">Recibida</option>
+                                <option value="Contactada">Contactada</option>
+                                <option value="Entrevistada">Entrevistada</option>
+                                <option value="Seleccionada">Seleccionada</option>
+                                <option value="Descartada">Descartada</option>
+                              </select>
+                            </td>
+
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setCandidatoSeleccionado(c)}
+                                  className="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold text-[11px] transition cursor-pointer"
+                                  title="Ver ficha completa de postulación"
+                                >
+                                  👁️ Ficha
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleEliminarCandidato(cod, nom)}
+                                  className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[11px] transition cursor-pointer"
+                                  title="Eliminar postulación"
+                                >
+                                  🗑️
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
             </div>
+
+            {/* Modal Ficha Completa de Postulación de Guía */}
+            {candidatoSeleccionado && (() => {
+              const c = candidatoSeleccionado;
+              const cod = String(c.id || c.codigo || c.Código || '');
+              const nom = String(c.nombre || c.Nombre || 'Sin nombre');
+              const tel = String(c.telefono || c.Teléfono || '');
+              const est = String(c.estado || c.Estado || 'Recibida');
+              const rawFoto = String(c.fotoBase64 || c.fotoUrl || c.foto || c.Foto || '');
+              const hasImg =
+                rawFoto.startsWith('data:image') ||
+                rawFoto.startsWith('http') ||
+                rawFoto.startsWith('/uploads') ||
+                rawFoto.startsWith('/api/candidatos/');
+              const imgSrc = rawFoto.startsWith('/uploads') || rawFoto.startsWith('http') || rawFoto.startsWith('data:image')
+                ? rawFoto
+                : (c.tieneFoto && cod ? `/api/candidatos/${encodeURIComponent(cod)}/foto` : '');
+              const waMsg = `¡Hola ${nom}! 👋 Te contactamos del equipo de Tour Azul respecto a tu postulación como guía (${cod}). ¿Nos confirmas si ya enviaste tu foto tipo carnet para agendar tu entrevista?`;
+
+              return (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+                  <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-sky-100 space-y-5 my-8 animate-fadeIn">
+                    <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+                      <div>
+                        <span className="text-[11px] font-mono font-bold text-slate-400 block">
+                          {cod} · {c.fecha || c.Fecha || 'Reciente'}
+                        </span>
+                        <h3 className="font-title font-black text-xl text-tour-navy mt-0.5">
+                          {nom}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCandidatoSeleccionado(null)}
+                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm transition cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
+                      <div className="sm:col-span-1">
+                        {hasImg && imgSrc ? (
+                          <img
+                            src={imgSrc}
+                            alt={nom}
+                            className="w-full h-44 object-cover rounded-2xl border border-slate-200 shadow-xs"
+                          />
+                        ) : (
+                          <div className="w-full h-44 rounded-2xl bg-amber-50 border border-dashed border-amber-300 flex flex-col items-center justify-center text-center p-3 text-xs text-amber-800">
+                            <span className="text-2xl mb-1">📸</span>
+                            <strong className="font-bold">Foto tipo carnet pendiente</strong>
+                            <span className="text-[11px] text-amber-700 mt-0.5">
+                              El postulante recibió enlace para enviarla por WhatsApp
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-2 grid grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                        <div>
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Edad</span>
+                          <strong className="text-slate-900">{c.edad || c.Edad || '--'} años</strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Zona</span>
+                          <strong className="text-slate-900">{c.zona || c.Zona || 'No indicada'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Teléfono / WhatsApp</span>
+                          <strong className="text-emerald-700">{tel || '--'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Estado</span>
+                          <select
+                            value={est}
+                            onChange={(e) => handleCambiarEstadoCandidato(cod, e.target.value)}
+                            className="mt-0.5 text-xs font-bold px-2.5 py-1 rounded-xl border border-slate-300 bg-white cursor-pointer"
+                          >
+                            <option value="Recibida">Recibida</option>
+                            <option value="Contactada">Contactada</option>
+                            <option value="Entrevistada">Entrevistada</option>
+                            <option value="Seleccionada">Seleccionada</option>
+                            <option value="Descartada">Descartada</option>
+                          </select>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Experiencia</span>
+                          <strong className="text-slate-800">{c.experiencia || c.Experiencia || '--'}</strong>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Disponibilidad fines de semana</span>
+                          <strong className="text-slate-800">{c.disponibilidad || c.Disponibilidad || '--'}</strong>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Llegada al punto de partida (Barquisimeto)</span>
+                          <strong className="text-slate-800">{c.punto_partida || c['Punto de partida'] || '--'}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-sky-50/60 p-4 rounded-2xl border border-sky-200 space-y-2 text-xs">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-tour-blue block">Motivación y aporte al equipo</span>
+                        <p className="text-slate-700 mt-1 whitespace-pre-line leading-relaxed">
+                          {c.motivacion || c.Motivación || 'No especificada'}
+                        </p>
+                      </div>
+                      <div className="pt-2 border-t border-sky-200/70">
+                        <span className="text-[10px] font-bold uppercase text-tour-navy block">Talento más inútil o extraño</span>
+                        <p className="text-slate-700 mt-0.5 whitespace-pre-line">{c.talento || c.Talento || 'No especificado'}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      {tel && tel !== '--' && (
+                        <a
+                          href={formatWaUrl(tel, waMsg)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs"
+                        >
+                          <span>💬</span>
+                          <span>Contactar por WhatsApp</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCandidatoSeleccionado(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
