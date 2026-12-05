@@ -215,45 +215,54 @@ async function forwardToGoogleSheets(candidate: any, webhookUrl: string): Promis
     fotoBase64: (rawPhoto && typeof rawPhoto === 'string' && rawPhoto.startsWith('data:image')) ? rawPhoto : null,
     fotoUrl: candidate.fotoUrl || null,
     fotoNombre: candidate.fotoNombre || null,
-    tieneFoto: Boolean(candidate.tieneFoto || (rawPhoto && rawPhoto !== 'No adjunta')),
+    tieneFoto: Boolean(
+      candidate.tieneFoto ||
+      (rawPhoto && typeof rawPhoto === 'string' && rawPhoto !== 'No adjunta' && !rawPhoto.startsWith('Pendiente:') &&
+        (rawPhoto.startsWith('data:image') || rawPhoto.startsWith('http') || rawPhoto.startsWith('/uploads')))
+    ),
     estado: candidate.estado || candidate.Estado || 'Recibida',
     fecha: candidate.fecha || candidate.createdAt || new Date().toLocaleString('es-VE')
   };
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout seguro para arranque en frío de Apps Script
-
-    const res = await fetch(targetUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
-
-    const text = await res.text();
-    let json: any = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      json = JSON.parse(text);
-    } catch (_) {}
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s timeout seguro para arranque en frío de Apps Script
 
-    if (json && (json.ok === true || json.status === 'success')) {
-      return { ok: true, statusText: json.message || json.mensaje || 'Guardado exitosamente en Google Sheets', raw: json };
-    }
+      const res = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
 
-    if (json && (json.ok === false || json.status === 'error')) {
-      return { ok: false, statusText: json.error || json.message || 'Error reportado por Google Apps Script', raw: json };
-    }
+      const text = await res.text();
+      let json: any = null;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {}
 
-    if (res.ok) {
-      return { ok: true, statusText: 'Google Apps Script respondió satisfactoriamente', raw: text.slice(0, 200) };
-    } else {
-      return { ok: false, statusText: `HTTP ${res.status}: ${res.statusText}`, raw: text.slice(0, 200) };
+      if (json && (json.ok === true || json.status === 'success')) {
+        return { ok: true, statusText: json.message || json.mensaje || 'Guardado exitosamente en Google Sheets', raw: json };
+      }
+
+      if (json && (json.ok === false || json.status === 'error')) {
+        return { ok: false, statusText: json.error || json.message || 'Error reportado por Google Apps Script', raw: json };
+      }
+
+      if (!res.ok) {
+        return { ok: false, statusText: `HTTP ${res.status}: ${res.statusText}`, raw: text.slice(0, 200) };
+      }
+
+      return { ok: false, statusText: 'Respuesta inesperada de Google Apps Script (no JSON)', raw: text.slice(0, 200) };
+    } catch (err: any) {
+      if (attempt === 2) {
+        return { ok: false, statusText: err.message || String(err) };
+      }
     }
-  } catch (err: any) {
-    return { ok: false, statusText: err.message || String(err) };
   }
+  return { ok: false, statusText: 'No se recibió confirmación de Google Sheets' };
 }
 
 /**
@@ -268,7 +277,7 @@ async function fetchCloudCandidatos(webhookUrl: string): Promise<any[]> {
   const sep = targetUrl.includes('?') ? '&' : '?';
   const remoteUrl = `${targetUrl}${sep}accion=candidatos&_t=${Date.now()}`;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
 
   const resp = await fetch(remoteUrl, {
     signal: controller.signal,

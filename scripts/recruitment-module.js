@@ -1205,10 +1205,11 @@ export const recruitmentClientCode = `
         fecha: new Date().toLocaleString("es-VE")
       };
 
-      // 5. Enviar primero al servidor central (/api/candidatos) para guardar en panel de control y sincronizar con Google Sheets
+      // 5. Enviar primero al servidor central (/api/candidatos) para guardar en Google Sheets (nube)
       let isSuccess = false;
       let responsePayload = null;
       let errorDetalle = "";
+      let needsNoCorsFallback = false;
 
       try {
         const apiHeaders = { "Content-Type": "application/json" };
@@ -1221,75 +1222,105 @@ export const recruitmentClientCode = `
           body: JSON.stringify(postPayload)
         });
 
-        if (apiResp.ok) {
-          try {
-            responsePayload = await apiResp.json();
-            if (responsePayload && (responsePayload.ok === true || responsePayload.status === "success")) {
-              isSuccess = true;
-            }
-          } catch (_) {
-            isSuccess = true;
-          }
+        const rawApiText = await apiResp.text();
+        let apiJson = null;
+        try {
+          apiJson = JSON.parse(rawApiText);
+        } catch (_) {}
+
+        if (apiResp.ok && apiJson && (apiJson.ok === true || apiJson.status === "success")) {
+          responsePayload = apiJson;
+          isSuccess = true;
+        } else if (apiResp.status !== 404 && apiJson) {
+          errorDetalle = apiJson.error || apiJson.message || ("Error servidor (" + apiResp.status + ")");
         } else if (apiResp.status !== 404) {
-          let errJson = null;
-          try { errJson = await apiResp.json(); } catch (_) {}
-          errorDetalle = (errJson && (errJson.error || errJson.message)) || ("Error servidor (" + apiResp.status + ")");
+          errorDetalle = "Respuesta no JSON del servidor (" + apiResp.status + ")";
         }
       } catch (apiErr) {
         console.warn("Aviso al enviar a /api/candidatos:", apiErr);
       }
 
-      // 6. Fallback directo a Google Apps Script solo si el backend no respondió con éxito y hay webhook configurado
+      // 6. Fallback directo a Google Apps Script solo si el backend no confirmó el guardado
       if (!isSuccess && webhookUrl && webhookUrl.startsWith("http")) {
         try {
           const response = await fetch(webhookUrl, {
             method: "POST",
-            headers: { "Content-Type": "text/plain" },
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify(postPayload)
           });
 
           if (response.ok) {
+            const rawText = await response.text();
+            let gasJson = null;
             try {
-              const rawText = await response.text();
-              responsePayload = JSON.parse(rawText);
-              if (responsePayload && (responsePayload.status === "success" || responsePayload.ok === true)) {
-                isSuccess = true;
-              } else {
-                const errMsg = responsePayload && (responsePayload.error || responsePayload.mensaje);
-                errorDetalle = errMsg || ("Status " + response.status + ": " + rawText.slice(0, 200));
-              }
-            } catch (_) {
+              gasJson = JSON.parse(rawText);
+            } catch (_) {}
+
+            if (gasJson && (gasJson.status === "success" || gasJson.ok === true)) {
+              responsePayload = gasJson;
               isSuccess = true;
+              errorDetalle = "";
+            } else if (gasJson) {
+              errorDetalle = gasJson.error || gasJson.mensaje || ("Status " + response.status);
+            } else {
+              needsNoCorsFallback = true;
+              errorDetalle = "Respuesta inesperada de Google Sheets (no JSON).";
             }
           } else {
-            let snippet = "";
-            try {
-              const t = await response.text();
-              snippet = t.slice(0, 200);
-            } catch (_) {}
-            errorDetalle = "Status " + response.status + ": " + snippet;
+            needsNoCorsFallback = true;
+            errorDetalle = "Status " + response.status;
           }
         } catch (err) {
+          needsNoCorsFallback = true;
           errorDetalle = "[" + (err.name || "Error") + "]: " + (err.message || String(err));
           console.warn("Fallo capturado en fetch POST fallback:", err);
         }
 
-        // Verificación secundaria GET en Apps Script
+        // En algunos navegadores móviles, la redirección 302 de Apps Script bloquea CORS en POST: intentar envío no-cors y verificar en nube
+        if (!isSuccess && needsNoCorsFallback) {
+          try {
+            await fetch(webhookUrl, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(postPayload)
+            });
+          } catch (_) {}
+        }
+
+        // Verificación obligatoria en la nube (GET ?accion=candidatos) antes de confirmar
         if (!isSuccess) {
           if (submitText) submitText.textContent = "Verificando registro...";
-          try {
-            await new Promise(resolve => setTimeout(resolve, 2500));
-            const sep = webhookUrl.includes("?") ? "&" : "?";
-            const checkUrl = webhookUrl + sep + "accion=candidatos&_t=" + Date.now();
-            const checkResp = await fetch(checkUrl, { cache: "no-store" });
-            if (checkResp.ok) {
-              const checkText = await checkResp.text();
-              let checkJson = null;
-              try { checkJson = JSON.parse(checkText); } catch (_) {}
+          const checkDelays = [2200, 3000];
+          for (const waitMs of checkDelays) {
+            if (isSuccess) break;
+            try {
+              await new Promise(resolve => setTimeout(resolve, waitMs));
               let lista = [];
-              if (checkJson && checkJson.status === "success" && Array.isArray(checkJson.data)) lista = checkJson.data;
-              else if (Array.isArray(checkJson)) lista = checkJson;
-              else if (checkJson && Array.isArray(checkJson.candidatos)) lista = checkJson.candidatos;
+
+              try {
+                const localCheck = await fetch("/api/candidatos?_t=" + Date.now(), { cache: "no-store" });
+                if (localCheck.ok) {
+                  const localJson = await localCheck.json().catch(() => null);
+                  if (localJson && localJson.ok && Array.isArray(localJson.candidatos)) {
+                    lista = localJson.candidatos;
+                  }
+                }
+              } catch (_) {}
+
+              if (lista.length === 0) {
+                const sep = webhookUrl.includes("?") ? "&" : "?";
+                const checkUrl = webhookUrl + sep + "accion=candidatos&_t=" + Date.now();
+                const checkResp = await fetch(checkUrl, { cache: "no-store" });
+                if (checkResp.ok) {
+                  const checkText = await checkResp.text();
+                  let checkJson = null;
+                  try { checkJson = JSON.parse(checkText); } catch (_) {}
+                  if (checkJson && checkJson.status === "success" && Array.isArray(checkJson.data)) lista = checkJson.data;
+                  else if (Array.isArray(checkJson)) lista = checkJson;
+                  else if (checkJson && Array.isArray(checkJson.candidatos)) lista = checkJson.candidatos;
+                }
+              }
 
               const existe = lista.some(item => {
                 const cod = String(item.Código || item.codigo || item.id || "").trim();
@@ -1299,10 +1330,11 @@ export const recruitmentClientCode = `
               if (existe) {
                 isSuccess = true;
                 errorDetalle = "";
+                break;
               }
+            } catch (errCheck) {
+              console.warn("Fallo durante verificación secundaria GET:", errCheck);
             }
-          } catch (errCheck) {
-            console.warn("Fallo durante verificación secundaria GET:", errCheck);
           }
         }
       }

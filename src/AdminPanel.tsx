@@ -1073,7 +1073,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
 
         {/* PESTAÑAS DE NAVEGACIÓN */}
         <div className="bg-[#071F52] border-t border-sky-900/60">
-          <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 flex flex-wrap md:flex-nowrap items-center gap-1 md:overflow-x-auto no-scrollbar">
             
             <button
               type="button"

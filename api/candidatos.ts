@@ -84,7 +84,7 @@ export default async function handler(req: any, res: any) {
       };
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
       const respGas = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -99,7 +99,8 @@ export default async function handler(req: any, res: any) {
 
       const sheetsOk = Boolean(
         respGas.ok &&
-        (!jsonGas || jsonGas.ok === true || jsonGas.status === 'success')
+        jsonGas &&
+        (jsonGas.ok === true || jsonGas.status === 'success')
       );
 
       if (!sheetsOk) {
@@ -134,7 +135,7 @@ export default async function handler(req: any, res: any) {
       const targetQuery = `${webhookUrl}${sep}accion=candidatos&_t=${Date.now()}`;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
 
       const resp = await fetch(targetQuery, {
         signal: controller.signal,

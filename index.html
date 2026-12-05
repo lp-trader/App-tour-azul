@@ -153,15 +153,16 @@
       <!-- Acciones de Cabecera (Alineadas a la derecha, fijas sin moverse) -->
       <div class="flex items-center gap-2 shrink-0">
 
-        <!-- Botón Convocatoria Equipo (Discreto y estético en la cabecera) -->
+        <!-- Botón Convocatoria Equipo (Visible en móvil y escritorio) -->
         <button 
           type="button" 
           id="btn-nav-unete-equipo" 
           onclick="showRecruitmentView()" 
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 text-tour-blue text-xs font-bold transition-all cursor-pointer shrink-0 border border-sky-200 active:scale-95 shadow-2xs"
-          title="Convocatoria para guías y coordinadores de Tour Azul"
+          title="Convocatoria abierta para futuros guías y coordinadores de Tour Azul"
         >
           <span>💼</span>
+          <span class="sm:hidden">Postúlate</span>
           <span class="hidden sm:inline">Únete al equipo</span>
         </button>
 
@@ -548,6 +549,34 @@
     </div>
   </section>
 
+  <!-- SECCIÓN CONVOCATORIA DE GUÍAS ACTIVA EN PORTADA -->
+  <section id="seccion-convocatoria-guias" class="max-w-6xl mx-auto px-4 mb-8">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-sky-200 shadow-lg flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
+      <div class="absolute top-0 left-0 w-2 h-full bg-gradient-to-b from-tour-blue via-tour-caribe to-tour-yellow"></div>
+      <div class="space-y-2 text-center md:text-left md:pl-2">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-tour-blue text-[11px] font-black uppercase tracking-wider">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span>Convocatoria Abierta · Futuros Guías</span>
+        </span>
+        <h3 class="font-title font-black italic text-xl sm:text-2xl uppercase text-tour-navy">
+          ¡Únete a la aventura con Tour Azul!
+        </h3>
+        <p class="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
+          ¿Te apasiona viajar, animar grupos y brindar una excelente atención? Completa tu registro en línea para postularte como guía o coordinador de nuestras excursiones desde Barquisimeto.
+        </p>
+      </div>
+      <button
+        type="button"
+        onclick="showRecruitmentView()"
+        class="shrink-0 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-tour-blue to-tour-caribe hover:opacity-95 text-white font-title font-black uppercase text-xs sm:text-sm tracking-wider shadow-lg hover:shadow-xl transition active:scale-95 cursor-pointer flex items-center gap-2"
+      >
+        <span>💼</span>
+        <span>Postularme como Guía</span>
+        <i data-lucide="arrow-right" class="w-4 h-4 text-tour-yellow"></i>
+      </button>
+    </div>
+  </section>
+
   </main>
 
 
@@ -573,7 +602,7 @@
             <div class="w-20 sm:w-32 h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
               <div id="recruitment-progress-bar" class="h-full bg-gradient-to-r from-tour-blue to-tour-caribe w-0 transition-all duration-300"></div>
             </div>
-            <span id="recruitment-progress-text" class="font-bold text-tour-blue">0/8</span>
+            <span id="recruitment-progress-text" class="font-bold text-tour-blue">0/9</span>
           </div>
 
           <!-- Botón de Acceso al Panel de Candidatos -->
@@ -656,7 +685,7 @@
         </div>
       </div>
 
-      <!-- FORMULARIO DE LAS 10 PREGUNTAS -->
+      <!-- FORMULARIO DE LAS 9 PREGUNTAS OBLIGATORIAS -->
       <form id="form-postulacion" onsubmit="handleRecruitmentSubmit(event)" novalidate class="space-y-6">
         
         <!-- PREGUNTA 1: Nombres y apellidos -->
@@ -872,118 +901,86 @@
           </p>
         </div>
 
-        <!-- PREGUNTA 9: Fotografía (Opcional, Máx. 5 MB) -->
-        <div id="q-card-foto" class="bg-white rounded-3xl p-5 md:p-6 shadow-sm border border-slate-200/90 transition-all">
-          <div class="flex items-center justify-between mb-2">
-            <label class="font-title font-bold text-sm md:text-base text-tour-navy block">
-              Pregunta 9. ¿Puedes adjuntar una fotografía tuya?
-            </label>
-            <span class="text-[10px] uppercase font-bold text-slate-500 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">Opcional</span>
-          </div>
-          <p class="text-xs text-slate-500 mb-3">Una foto clara donde se te reconozca bien (JPG, JPEG, PNG o WEBP, máx. 5 MB).</p>
-
-          <!-- Zona de Carga / Selección -->
-          <div id="foto-dropzone" class="border-2 border-dashed border-sky-200 hover:border-tour-blue bg-sky-50/40 rounded-2xl p-6 text-center transition-all cursor-pointer group">
-            <input 
-              type="file" 
-              id="postulacion-foto-input" 
-              accept="image/*, .jpg, .jpeg, .png, .webp, .heic, .heif" 
-              onchange="handlePhotoSelect(event)" 
-              class="hidden"
-            >
-            <div onclick="document.getElementById('postulacion-foto-input').click()" class="space-y-2">
-              <div class="w-12 h-12 rounded-full bg-white shadow-sm border border-sky-100 flex items-center justify-center mx-auto text-tour-blue group-hover:scale-110 transition-transform">
-                <i data-lucide="camera" class="w-6 h-6"></i>
-              </div>
-              <p class="text-xs md:text-sm font-bold text-tour-navy">
-                Haz clic para seleccionar tu fotografía
-              </p>
-              <p class="text-[11px] text-slate-400">
-                Formatos permitidos: JPG, PNG, WEBP, HEIC/HEIF de iPhone · Tamaño máximo: 5 MB
-              </p>
-            </div>
-          </div>
-
-          <!-- Caja de Previsualización Local -->
-          <div id="foto-preview-box" class="hidden mt-4 p-4 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-              <div class="w-16 h-16 rounded-2xl overflow-hidden bg-slate-200 border-2 border-white shadow-md shrink-0">
-                <img id="foto-preview-img" src="" alt="Vista previa de la foto" class="w-full h-full object-cover">
-              </div>
-              <div class="text-left overflow-hidden">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-tour-blue block">Fotografía optimizada</span>
-                <p id="foto-filename" class="text-xs font-bold text-tour-navy truncate max-w-[200px] sm:max-w-xs">archivo.jpg</p>
-                <p id="foto-filesize" class="text-[11px] text-emerald-700 font-bold">-- KB (comprimida)</p>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2 w-full sm:w-auto">
-              <button 
-                type="button" 
-                onclick="document.getElementById('postulacion-foto-input').click()" 
-                class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-white hover:bg-sky-100 text-tour-navy text-xs font-bold border border-sky-200 transition active:scale-95 cursor-pointer"
-              >
-                Cambiar foto
-              </button>
-              <button 
-                type="button" 
-                onclick="removeSelectedPhoto()" 
-                class="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold border border-rose-200 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1"
-              >
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                <span>Quitar</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Mensaje de error de validación de fotografía -->
-          <p id="error-foto" class="hidden text-xs font-semibold text-rose-600 mt-2 flex items-center gap-1.5">
-            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
-            <span id="error-foto-text">Archivo no válido.</span>
-          </p>
-        </div>
-
-        <!-- PREGUNTA 10: Talento curioso -->
+        <!-- PREGUNTA 9: Talento curioso (Obligatoria) -->
         <div id="q-card-talento" class="bg-white rounded-3xl p-5 md:p-6 shadow-sm border border-slate-200/90 transition-all focus-within:border-tour-blue focus-within:ring-2 focus-within:ring-sky-100">
           <div class="flex items-center justify-between mb-2">
             <label for="postulacion-talento" class="font-title font-bold text-sm md:text-base text-tour-navy block">
-              Pregunta 10. 🤭 ¿Cuál es tu talento más inútil o extraño?
+              Pregunta 9. 🤭 ¿Cuál es tu talento más inútil o extraño? <span class="text-rose-500">*</span>
             </label>
-            <span class="text-[10px] uppercase font-bold text-slate-500 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">Opcional</span>
+            <span class="text-[10px] uppercase font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md">Respuesta obligatoria</span>
           </div>
-          <p class="text-xs text-slate-500 mb-3">¡Nos encanta el buen humor y la autenticidad! Cuéntanos algo curioso o divertido sobre ti.</p>
-          <input 
-            type="text" 
+          <p class="text-xs text-slate-500 mb-3">¡Nos encanta el buen humor y la autenticidad! Cuéntanos algo curioso, ocurrente o divertido sobre ti para conocerte mejor.</p>
+          <textarea 
             id="postulacion-talento" 
             name="talento" 
-            maxlength="500"
+            rows="2"
+            maxlength="800"
             placeholder="Ej. Sé imitar el sonido de una trompeta con la boca / Puedo adivinar canciones en 2 segundos..." 
-            class="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-tour-blue text-xs md:text-sm text-slate-800 transition bg-slate-50/40 focus:bg-white"
-          >
+            oninput="updateRecruitmentProgress(); clearFieldError('talento')" 
+            class="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-tour-blue text-xs md:text-sm text-slate-800 transition bg-slate-50/40 focus:bg-white resize-y"
+          ></textarea>
+          <p id="error-talento" class="hidden text-xs font-semibold text-rose-600 mt-2 flex items-center gap-1.5">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+            <span>Por favor, cuéntanos cuál es tu talento más inútil o extraño.</span>
+          </p>
+        </div>
+
+        <!-- AVISO SOBRE FOTO TIPO CARNET POR WHATSAPP -->
+        <div class="p-4 rounded-2xl bg-sky-50/90 border border-sky-200 text-sky-950 text-xs leading-relaxed flex items-start gap-2.5">
+          <span class="text-lg leading-none shrink-0">📸</span>
+          <div>
+            <strong class="font-bold text-tour-navy block mb-0.5">Foto tipo carnet por WhatsApp:</strong>
+            Al enviar este formulario recibirás un enlace directo a nuestro WhatsApp con tus datos listos para que nos envíes tu <strong>foto tipo carnet</strong> directamente por el chat.
+          </div>
         </div>
 
         <!-- MENSAJE DE ÉXITO VISIBLE EN PANTALLA -->
-        <div id="postulacion-banner-exito" class="hidden p-6 rounded-3xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 shadow-lg space-y-3 transition-all">
+        <div id="postulacion-banner-exito" class="hidden p-6 rounded-3xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 shadow-lg space-y-4 transition-all">
           <div class="flex items-start gap-3.5">
             <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-md">
               <i data-lucide="check-circle-2" class="w-6 h-6 stroke-[2.5]"></i>
             </div>
             <div class="flex-1">
               <h4 class="font-title font-black text-lg md:text-xl text-emerald-900 tracking-tight leading-snug">
-                ¡Postulación enviada con éxito!
+                ¡Postulación registrada con éxito!
               </h4>
               <p class="text-xs md:text-sm text-emerald-800 mt-1">
-                Tus datos y documentación han sido registrados correctamente en nuestro sistema central.
+                Tus datos ya fueron guardados en el sistema de Tour Azul.
               </p>
               <div class="mt-3 inline-flex items-center gap-2 bg-white px-3.5 py-1.5 rounded-xl border border-emerald-300 shadow-sm text-xs md:text-sm">
-                <span class="text-slate-600 font-medium">Código del candidato:</span>
+                <span class="text-slate-600 font-medium">Código de postulación:</span>
                 <strong id="postulacion-exito-codigo-banner" class="font-mono font-black text-tour-blue tracking-wide select-all"></strong>
               </div>
             </div>
           </div>
-          <p class="text-[11px] text-emerald-700 font-medium italic border-t border-emerald-200/80 pt-2">
-            El botón de envío se mantendrá bloqueado hasta que comiences a diligenciar un formulario nuevo.
-          </p>
+
+          <!-- Paso obligatorio por WhatsApp: foto tipo carnet -->
+          <div class="p-4 rounded-2xl bg-white border-2 border-emerald-300 space-y-3 shadow-xs">
+            <div class="flex items-start gap-2.5">
+              <span class="text-xl leading-none">📸</span>
+              <div>
+                <h5 class="font-title font-black text-xs sm:text-sm uppercase text-tour-navy">
+                  Último paso: Envía tu foto tipo carnet por WhatsApp
+                </h5>
+                <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                  Haz clic en el siguiente botón para abrir nuestro WhatsApp con tu <strong>mensaje automático</strong> (ya incluye tu <strong>nombre y apellido</strong> y datos registrados) y envíanos una <strong>foto tipo carnet</strong> en ese chat.
+                </p>
+              </div>
+            </div>
+
+            <pre id="banner-exito-wa-preview" class="text-[11px] font-sans whitespace-pre-wrap bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 max-h-36 overflow-y-auto"></pre>
+
+            <a
+              id="btn-banner-exito-wa"
+              href="https://wa.me/584126571155"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-title font-black uppercase text-xs tracking-wider shadow-md transition active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+            >
+              <i data-lucide="message-circle" class="w-4 h-4"></i>
+              <span>Ir a WhatsApp y enviar foto tipo carnet</span>
+            </a>
+          </div>
         </div>
 
         <!-- MENSAJE DE ERROR VISIBLE EN PANTALLA -->
@@ -2122,10 +2119,10 @@
 
   <!-- MODAL 1: CONFIRMACIÓN DE ÉXITO DE POSTULACIÓN -->
   <div id="modal-postulacion-exitosa" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-md hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="max-w-lg w-full bg-white rounded-3xl p-6 md:p-8 shadow-2xl space-y-5 my-8 relative border border-emerald-100 animate-float text-center">
+    <div class="max-w-lg w-full bg-white rounded-3xl p-6 md:p-7 shadow-2xl space-y-4 my-8 relative border border-emerald-100 animate-float text-center">
       <!-- Icono de Éxito -->
-      <div class="w-16 h-16 rounded-3xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner border border-emerald-200">
-        <i data-lucide="check-circle" class="w-8 h-8 text-emerald-600"></i>
+      <div class="w-14 h-14 rounded-3xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-inner border border-emerald-200">
+        <i data-lucide="check-circle" class="w-7 h-7 text-emerald-600"></i>
       </div>
 
       <span class="inline-block px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold uppercase tracking-wider">
@@ -2133,38 +2130,45 @@
       </span>
 
       <div>
-        <h3 class="font-title font-black text-2xl uppercase text-tour-navy tracking-tight leading-snug">
-          ¡Bienvenido a la tripulación!
+        <h3 class="font-title font-black text-xl sm:text-2xl uppercase text-tour-navy tracking-tight leading-snug">
+          ¡Postulación recibida!
         </h3>
         <p class="font-script text-xl text-tour-caribe mt-0.5">
-          Tus datos ya están guardados de forma segura 💙
+          Ahora completa tu foto tipo carnet por WhatsApp 💙
         </p>
       </div>
 
-      <div class="p-4 rounded-2xl bg-sky-50/80 border border-sky-200/80 text-left text-xs text-slate-700 space-y-2 leading-relaxed">
+      <div class="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200/80 text-left text-xs text-slate-700 space-y-1.5 leading-relaxed">
         <div class="flex justify-between items-center text-slate-500 pb-1 border-b border-sky-100">
           <span>Código de postulación:</span>
           <strong id="modal-exito-id" class="font-mono text-tour-blue font-bold text-xs">--</strong>
         </div>
         <div class="flex justify-between items-center text-slate-500">
-          <span>Aspirante:</span>
-          <strong id="modal-exito-nombre" class="text-tour-navy font-bold truncate max-w-[200px]">--</strong>
+          <span>Nombre y Apellido:</span>
+          <strong id="modal-exito-nombre" class="text-tour-navy font-bold truncate max-w-[220px]">--</strong>
         </div>
         <div class="flex justify-between items-center text-slate-500">
-          <span>WhatsApp de contacto:</span>
+          <span>WhatsApp registrado:</span>
           <strong id="modal-exito-telefono" class="text-tour-navy font-bold">--</strong>
         </div>
         <div class="flex justify-between items-center text-slate-500">
-          <span>Fotografía adjunta:</span>
-          <strong id="modal-exito-foto" class="text-emerald-700 font-bold">--</strong>
+          <span>Foto tipo carnet:</span>
+          <strong id="modal-exito-foto" class="text-amber-700 font-bold">Enviar por WhatsApp</strong>
         </div>
       </div>
 
-      <p class="text-xs text-slate-500 text-left">
-        Tu información ha sido registrada en el sistema de Tour Azul. Puedes enviar una copia directa a nuestro WhatsApp oficial para coordinar las siguientes etapas.
-      </p>
+      <!-- Instrucción destacada para enviar foto tipo carnet por WhatsApp -->
+      <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-left space-y-2">
+        <div class="flex items-start gap-2">
+          <span class="text-lg leading-none">📸</span>
+          <p class="text-xs text-amber-950 leading-relaxed">
+            <strong>Paso final obligatorio:</strong> Toca el botón verde para abrir nuestro WhatsApp oficial (<strong>0412-657-1155</strong>). El <strong>mensaje automático</strong> ya incluye tu nombre y apellido y tus datos; solo envía ese mensaje y adjunta tu <strong>foto tipo carnet</strong>.
+          </p>
+        </div>
+        <pre id="modal-exito-wa-preview" class="text-[10.5px] font-sans whitespace-pre-wrap bg-white/90 border border-amber-200 rounded-xl p-2.5 text-slate-700 max-h-28 overflow-y-auto"></pre>
+      </div>
 
-      <div class="space-y-2 pt-2">
+      <div class="space-y-2 pt-1">
         <a 
           id="btn-modal-exito-wa" 
           href="https://wa.me/584126571155" 
@@ -2173,15 +2177,15 @@
           class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-title font-black uppercase text-xs tracking-wider shadow-lg transition active:scale-95 cursor-pointer flex items-center justify-center gap-2"
         >
           <i data-lucide="message-circle" class="w-4 h-4"></i>
-          <span>Enviar postulación por WhatsApp</span>
+          <span>Abrir WhatsApp y enviar foto tipo carnet</span>
         </a>
 
         <button 
           type="button" 
-          onclick="closeRecruitmentSuccessModal(); showHomeView()" 
-          class="w-full py-2.5 text-xs text-slate-500 hover:text-tour-navy font-bold transition cursor-pointer"
+          onclick="closeRecruitmentSuccessModal()" 
+          class="w-full py-2 text-xs text-slate-500 hover:text-tour-navy font-bold transition cursor-pointer"
         >
-          Volver a la portada principal
+          Cerrar ventana y ver mi enlace en pantalla
         </button>
       </div>
     </div>
@@ -2393,17 +2397,9 @@
       prelaunchMode: false,
       
       // WhatsApp oficial para postulaciones y consultas
-      whatsappNumero: "584126571155",
-      
-      // Límite de tamaño de foto para postulaciones (5 MB)
-      maxPhotoSizeBytes: 5 * 1024 * 1024,
-      allowedPhotoMimes: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
-      allowedPhotoExtensions: [".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"]
+      whatsappNumero: "584126571155"
     };
     window.APP_CONFIG = APP_CONFIG;
-
-    // Clave para almacenamiento local de postulaciones (persistencia directa en navegador)
-    const STORAGE_KEY_POSTULACIONES = "tour_azul_postulaciones";
 
     let adminPostulacionesCache = [];
     let currentAdminFilter = "todas";
@@ -2411,9 +2407,6 @@
     // Estado aislado para el formulario de postulación
     const recruitmentState = {
       currentView: "home", // "home" | "recruitment"
-      selectedPhotoFile: null,
-      selectedPhotoPreviewUrl: null,
-      selectedPhotoBase64: null,
       lastValidatedFormData: null
     };
 
@@ -2579,7 +2572,7 @@
      */
     function updateRecruitmentProgress() {
       let completedCount = 0;
-      const totalRequired = 8;
+      const totalRequired = 9;
 
       const nombre = (document.getElementById("postulacion-nombre")?.value || "").trim();
       if (nombre.length >= 3) completedCount++;
@@ -2605,6 +2598,9 @@
       const motiv = (document.getElementById("postulacion-motivacion")?.value || "").trim();
       if (motiv.length >= 10) completedCount++;
 
+      const talento = (document.getElementById("postulacion-talento")?.value || "").trim();
+      if (talento.length >= 2) completedCount++;
+
       const percent = Math.round((completedCount / totalRequired) * 100);
       const bar = document.getElementById("recruitment-progress-bar");
       const text = document.getElementById("recruitment-progress-text");
@@ -2612,244 +2608,6 @@
       if (text) text.textContent = `${completedCount}/${totalRequired}`;
     }
     window.updateRecruitmentProgress = updateRecruitmentProgress;
-
-    /**
-     * Asegura la disponibilidad de heic2any para convertir imágenes HEIC/HEIF de iPhone
-     */
-    async function getHeicConverter() {
-      if (typeof window !== "undefined" && window.heic2any) {
-        return window.heic2any;
-      }
-      return new Promise(resolve => {
-        const script = document.createElement("script");
-        script.src = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
-        script.onload = () => resolve(window.heic2any || null);
-        script.onerror = () => resolve(null);
-        document.head.appendChild(script);
-      });
-    }
-
-    /**
-     * Comprime la foto en el navegador antes de enviarla:
-     * - Cárgala en un canvas, reduce el lado más largo a máximo 800 px
-     * - Expórtala como JPEG con calidad 0.6
-     * - Si el resultado pesa más de 400 KB, vuelve a comprimir bajando la calidad (0.5, 0.4...) hasta que baje de 400 KB
-     * - Funciona con fotos HEIC/HEIF de iPhone y respeta la orientación EXIF de la foto
-     */
-    async function compressImage(file) {
-      if (!file) throw new Error("No se proporcionó ningún archivo de imagen.");
-
-      let blobToProcess = file;
-      const fileNameLower = (file.name || "").toLowerCase();
-      const isHeic = file.type === "image/heic" || file.type === "image/heif" ||
-                     fileNameLower.endsWith(".heic") || fileNameLower.endsWith(".heif");
-
-      if (isHeic) {
-        try {
-          const heic2any = await getHeicConverter();
-          if (heic2any) {
-            const converted = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.8 });
-            blobToProcess = Array.isArray(converted) ? converted[0] : converted;
-          }
-        } catch (heicErr) {
-          console.warn("Aviso al convertir formato HEIC de iPhone con heic2any:", heicErr);
-        }
-      }
-
-      // Obtener elemento dibujable respetando la orientación EXIF
-      let drawable = null;
-      let naturalWidth = 0;
-      let naturalHeight = 0;
-      let isBitmap = false;
-      let tempObjectUrl = null;
-
-      if (typeof createImageBitmap === "function") {
-        try {
-          // 'from-image' orienta automáticamente la imagen según EXIF (incluyendo fotos de iPhone/Safari)
-          drawable = await createImageBitmap(blobToProcess, { imageOrientation: "from-image" });
-          naturalWidth = drawable.width;
-          naturalHeight = drawable.height;
-          isBitmap = true;
-        } catch (_) {
-          drawable = null;
-        }
-      }
-
-      if (!drawable) {
-        drawable = await new Promise((resolve, reject) => {
-          const img = new Image();
-          tempObjectUrl = URL.createObjectURL(blobToProcess);
-          img.onload = () => {
-            naturalWidth = img.naturalWidth || img.width;
-            naturalHeight = img.naturalHeight || img.height;
-            resolve(img);
-          };
-          img.onerror = () => {
-            if (tempObjectUrl) URL.revokeObjectURL(tempObjectUrl);
-            reject(new Error("No se pudo decodificar la imagen seleccionada."));
-          };
-          img.src = tempObjectUrl;
-        });
-      }
-
-      // Reducir el lado más largo a máximo 800 px
-      const maxLado = 800;
-      let targetWidth = naturalWidth;
-      let targetHeight = naturalHeight;
-
-      if (targetWidth > maxLado || targetHeight > maxLado) {
-        if (targetWidth >= targetHeight) {
-          targetHeight = Math.round((targetHeight * maxLado) / targetWidth);
-          targetWidth = maxLado;
-        } else {
-          targetWidth = Math.round((targetWidth * maxLado) / targetHeight);
-          targetHeight = maxLado;
-        }
-      }
-
-      const canvas = document.createElement("canvas");
-      canvas.width = targetWidth;
-      canvas.height = targetHeight;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("No se pudo inicializar el lienzo de compresión 2D.");
-
-      // Limpiar y dibujar con suavizado
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(drawable, 0, 0, targetWidth, targetHeight);
-
-      if (isBitmap && typeof drawable.close === "function") {
-        drawable.close();
-      }
-      if (tempObjectUrl) {
-        URL.revokeObjectURL(tempObjectUrl);
-      }
-
-      // Helper para calcular peso en KB de un DataURL Base64
-      function calcSizeKB(dataUrl) {
-        const idx = dataUrl.indexOf(",");
-        const raw = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
-        return (raw.length * 3 / 4) / 1024;
-      }
-
-      // Calidad inicial: 0.6. Si pesa más de 400 KB, bajar progresivamente (0.5, 0.4, 0.35, 0.25)
-      const qualities = [0.6, 0.5, 0.4, 0.35, 0.25];
-      let bestDataUrl = "";
-      let bestSizeKB = 0;
-
-      for (const q of qualities) {
-        bestDataUrl = canvas.toDataURL("image/jpeg", q);
-        bestSizeKB = calcSizeKB(bestDataUrl);
-        if (bestSizeKB <= 400) {
-          break;
-        }
-      }
-
-      return {
-        dataUrl: bestDataUrl,
-        sizeKB: bestSizeKB,
-        width: targetWidth,
-        height: targetHeight
-      };
-    }
-    window.compressImage = compressImage;
-
-    /**
-     * Manejador de selección de fotografía (máx. 5 MB, formatos permitidos, muestra vista previa comprimida y peso)
-     */
-    async function handlePhotoSelect(event) {
-      const file = event.target.files && event.target.files[0];
-      const errorEl = document.getElementById("error-foto");
-      const errorText = document.getElementById("error-foto-text");
-      const dropzone = document.getElementById("foto-dropzone");
-      const previewBox = document.getElementById("foto-preview-box");
-      const previewImg = document.getElementById("foto-preview-img");
-      const filenameEl = document.getElementById("foto-filename");
-      const filesizeEl = document.getElementById("foto-filesize");
-
-      if (errorEl) errorEl.classList.add("hidden");
-
-      if (!file) return;
-
-      const ext = "." + file.name.split(".").pop().toLowerCase();
-      const isValidExt = APP_CONFIG.allowedPhotoExtensions.includes(ext) || file.type.startsWith("image/");
-      const isValidMime = APP_CONFIG.allowedPhotoMimes.includes(file.type) || file.type.startsWith("image/");
-
-      if (!isValidExt && !isValidMime) {
-        if (errorEl && errorText) {
-          errorText.textContent = "Formato no válido. Por favor selecciona una imagen JPG, JPEG, PNG, WEBP o HEIC/HEIF.";
-          errorEl.classList.remove("hidden");
-        }
-        event.target.value = "";
-        return;
-      }
-
-      if (file.size > APP_CONFIG.maxPhotoSizeBytes) {
-        if (errorEl && errorText) {
-          errorText.textContent = "El archivo supera el límite de 5 MB (tamaño: " + (file.size / (1024 * 1024)).toFixed(1) + " MB).";
-          errorEl.classList.remove("hidden");
-        }
-        event.target.value = "";
-        return;
-      }
-
-      recruitmentState.selectedPhotoFile = file;
-
-      // Mostrar caja de previsualización con estado de carga
-      if (dropzone) dropzone.classList.add("hidden");
-      if (previewBox) previewBox.classList.remove("hidden");
-      if (filenameEl) filenameEl.textContent = file.name;
-      if (filesizeEl) filesizeEl.textContent = "Optimizando y comprimiendo...";
-
-      try {
-        // Comprimir la foto en el navegador antes de enviar
-        const result = await compressImage(file);
-        recruitmentState.selectedPhotoBase64 = result.dataUrl;
-        recruitmentState.selectedPhotoCompressedSizeKB = result.sizeKB;
-
-        // Muestra una vista previa de la foto ya comprimida y su peso en KB antes de enviar
-        if (previewImg) previewImg.src = result.dataUrl;
-        if (filesizeEl) filesizeEl.textContent = result.sizeKB.toFixed(1) + " KB (comprimida)";
-      } catch (errFoto) {
-        console.warn("Aviso al comprimir fotografía, intentando fallback:", errFoto);
-        const reader = new FileReader();
-        reader.onload = function(e) {
-          recruitmentState.selectedPhotoBase64 = e.target.result;
-          if (previewImg) previewImg.src = e.target.result;
-          if (filesizeEl) filesizeEl.textContent = (file.size / 1024).toFixed(1) + " KB";
-        };
-        reader.readAsDataURL(file);
-      }
-
-      if (window.lucide) lucide.createIcons();
-    }
-    window.handlePhotoSelect = handlePhotoSelect;
-
-    /**
-     * Quita la fotografía seleccionada y restablece la caja
-     */
-    function removeSelectedPhoto() {
-      const input = document.getElementById("postulacion-foto-input");
-      const dropzone = document.getElementById("foto-dropzone");
-      const previewBox = document.getElementById("foto-preview-box");
-      const previewImg = document.getElementById("foto-preview-img");
-      const errorEl = document.getElementById("error-foto");
-
-      if (input) input.value = "";
-      if (recruitmentState.selectedPhotoPreviewUrl) {
-        URL.revokeObjectURL(recruitmentState.selectedPhotoPreviewUrl);
-      }
-      recruitmentState.selectedPhotoFile = null;
-      recruitmentState.selectedPhotoPreviewUrl = null;
-      recruitmentState.selectedPhotoBase64 = null;
-      recruitmentState.selectedPhotoCompressedSizeKB = null;
-
-      if (previewImg) previewImg.src = "";
-      if (dropzone) dropzone.classList.remove("hidden");
-      if (previewBox) previewBox.classList.add("hidden");
-      if (errorEl) errorEl.classList.add("hidden");
-    }
-    window.removeSelectedPhoto = removeSelectedPhoto;
 
     /**
      * Envío y guardado de la postulación (Conectado con el servidor central para todos los dispositivos)
@@ -2925,13 +2683,16 @@
 
       const talentoInput = document.getElementById("postulacion-talento");
       const talento = (talentoInput?.value || "").trim();
+      if (!talento || talento.length < 2) {
+        markError("talento", "Por favor, cuéntanos cuál es tu talento más inútil o extraño.");
+      }
 
       if (hasErrors) {
         if (firstErrorElement) {
           firstErrorElement.scrollIntoView({ behavior: "smooth", block: "center" });
         }
         if (typeof showToastNotification === "function") {
-          showToastNotification("Por favor completa las preguntas obligatorias marcadas con asterisco (*).", "error");
+          showToastNotification("Por favor completa las 9 preguntas obligatorias marcadas con asterisco (*).", "error");
         }
         return false;
       }
@@ -2954,25 +2715,25 @@
         ? crypto.randomUUID()
         : ("POST-" + Date.now() + "-" + Math.random().toString(36).substring(2, 9));
 
-      // 3. Comprimir la foto en el navegador si aún no se había comprimido
-      let fotoFinal = recruitmentState.selectedPhotoBase64;
-      if (recruitmentState.selectedPhotoFile && !fotoFinal) {
+      // 3. Preparar payload con ID (la foto tipo carnet se envía directamente por WhatsApp; almacenamiento exclusivo en la nube)
+      let webhookUrl = window.__TOUR_AZUL_WEBHOOK_URL || "";
+      if (!webhookUrl) {
         try {
-          const compResult = await compressImage(recruitmentState.selectedPhotoFile);
-          fotoFinal = compResult.dataUrl;
-          recruitmentState.selectedPhotoBase64 = fotoFinal;
-        } catch (errFoto) {
-          console.warn("Aviso al comprimir fotografía antes de enviar:", errFoto);
-        }
+          const cfgResp = await fetch("/api/config", { cache: "no-store" });
+          if (cfgResp.ok) {
+            const cfgData = await cfgResp.json();
+            if (cfgData && cfgData.config && cfgData.config.webhookUrl) {
+              webhookUrl = cfgData.config.webhookUrl;
+              window.__TOUR_AZUL_WEBHOOK_URL = webhookUrl;
+            }
+          }
+        } catch (_) {}
       }
 
-      // 4. Preparar payload con ID y foto comprimida en base64
-      const DEFAULT_SHEETS_WEBHOOK = "";
-      const webhookUrl = localStorage.getItem("tour_azul_sheets_webhook_url") ||
-                         (window.__TOUR_AZUL_WEBHOOK_URL) ||
-                         DEFAULT_SHEETS_WEBHOOK;
+      const experienciaVal = expChecked ? expChecked.value : "Con disposición de aprender";
+      const disponibilidadVal = dispChecked ? dispChecked.value : "Fines de semana y feriados";
+      const puntoPartidaVal = puntoChecked ? puntoChecked.value : "Sí, sin inconvenientes.";
 
-      // El body es JSON.stringify({accion:"candidato", codigo, id, ...campos, foto: base64Comprimido})
       const postPayload = {
         accion: "candidato",
         codigo: docId,
@@ -2982,96 +2743,158 @@
         edad: edad || 24,
         telefono: telefono,
         zona: zona || "Barquisimeto",
-        experiencia: expChecked ? expChecked.value : "Con disposición de aprender",
-        disponibilidad: dispChecked ? dispChecked.value : "Fines de semana y feriados",
-        punto_partida: puntoChecked ? puntoChecked.value : "Sí, sin inconvenientes.",
+        experiencia: experienciaVal,
+        disponibilidad: disponibilidadVal,
+        punto_partida: puntoPartidaVal,
         motivacion: motivacion || "Me entusiasma formar parte del equipo de Tour Azul.",
-        talento: talento || "No especificado",
-        foto: fotoFinal || "No adjunta",
-        fotoBase64: fotoFinal || null,
-        tieneFoto: Boolean(fotoFinal && fotoFinal !== "No adjunta"),
+        talento: talento,
+        foto: "Pendiente: foto tipo carnet por WhatsApp",
+        fotoBase64: null,
+        fotoNombre: null,
+        tieneFoto: false,
         estado: "Recibida",
         fecha: new Date().toLocaleString("es-VE")
       };
 
-      // 5. Envía el POST con Content-Type: text/plain y sin ningún otro header
+      // 5. Enviar primero al servidor central (/api/candidatos) para guardar en Google Sheets (nube)
       let isSuccess = false;
       let responsePayload = null;
       let errorDetalle = "";
+      let needsNoCorsFallback = false;
 
       try {
-        const response = await fetch(webhookUrl, {
+        const apiHeaders = { "Content-Type": "application/json" };
+        if (webhookUrl && webhookUrl.startsWith("http")) {
+          apiHeaders["x-webhook-url"] = webhookUrl;
+        }
+        const apiResp = await fetch("/api/candidatos", {
           method: "POST",
-          headers: { "Content-Type": "text/plain" },
+          headers: apiHeaders,
           body: JSON.stringify(postPayload)
         });
 
-        if (response.ok) {
-          try {
-            const rawText = await response.text();
-            responsePayload = JSON.parse(rawText);
-            if (responsePayload && (responsePayload.status === "success" || responsePayload.ok === true)) {
-              isSuccess = true;
-            } else {
-              const errMsg = responsePayload && (responsePayload.error || responsePayload.mensaje);
-              errorDetalle = errMsg || ("Status " + response.status + ": " + rawText.slice(0, 200));
-            }
-          } catch (_) {
-            // Si el servidor respondió HTTP 200 pero no era JSON estricto (redirección exitosa de Apps Script)
-            isSuccess = true;
-          }
-        } else {
-          let snippet = "";
-          try {
-            const t = await response.text();
-            snippet = t.slice(0, 200);
-          } catch (_) {}
-          errorDetalle = "Status " + response.status + ": " + snippet;
+        const rawApiText = await apiResp.text();
+        let apiJson = null;
+        try {
+          apiJson = JSON.parse(rawApiText);
+        } catch (_) {}
+
+        if (apiResp.ok && apiJson && (apiJson.ok === true || apiJson.status === "success")) {
+          responsePayload = apiJson;
+          isSuccess = true;
+        } else if (apiResp.status !== 404 && apiJson) {
+          errorDetalle = apiJson.error || apiJson.message || ("Error servidor (" + apiResp.status + ")");
+        } else if (apiResp.status !== 404) {
+          errorDetalle = "Respuesta no JSON del servidor (" + apiResp.status + ")";
         }
-      } catch (err) {
-        // Muestra el error real en el catch: err.name, err.message, y si hubo respuesta, status y snippet
-        errorDetalle = "[" + (err.name || "Error") + "]: " + (err.message || String(err));
-        console.warn("Fallo capturado en fetch POST:", err);
+      } catch (apiErr) {
+        console.warn("Aviso al enviar a /api/candidatos:", apiErr);
       }
 
-      // 6. Verifica antes de dar error. Si el fetch falla, espera 3 segundos y consulta con GET la lista de candidatos (?accion=candidatos). Si el código de esta postulación ya existe, trátalo como éxito.
-      if (!isSuccess) {
-        if (submitText) submitText.textContent = "Verificando registro...";
+      // 6. Fallback directo a Google Apps Script solo si el backend no confirmó el guardado
+      if (!isSuccess && webhookUrl && webhookUrl.startsWith("http")) {
         try {
-          await new Promise(resolve => setTimeout(resolve, 3000));
-          const sep = webhookUrl.includes("?") ? "&" : "?";
-          const checkUrl = webhookUrl + sep + "accion=candidatos&_t=" + Date.now();
-          const checkResp = await fetch(checkUrl, { cache: "no-store" });
-          if (checkResp.ok) {
-            const checkText = await checkResp.text();
-            let checkJson = null;
-            try { checkJson = JSON.parse(checkText); } catch (_) {}
-            let lista = [];
-            if (checkJson && checkJson.status === "success" && Array.isArray(checkJson.data)) lista = checkJson.data;
-            else if (Array.isArray(checkJson)) lista = checkJson;
-            else if (checkJson && Array.isArray(checkJson.candidatos)) lista = checkJson.candidatos;
+          const response = await fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(postPayload)
+          });
 
-            const existe = lista.some(item => {
-              const cod = String(item.Código || item.codigo || item.id || "").trim();
-              return cod === docId;
-            });
+          if (response.ok) {
+            const rawText = await response.text();
+            let gasJson = null;
+            try {
+              gasJson = JSON.parse(rawText);
+            } catch (_) {}
 
-            if (existe) {
+            if (gasJson && (gasJson.status === "success" || gasJson.ok === true)) {
+              responsePayload = gasJson;
               isSuccess = true;
               errorDetalle = "";
+            } else if (gasJson) {
+              errorDetalle = gasJson.error || gasJson.mensaje || ("Status " + response.status);
+            } else {
+              needsNoCorsFallback = true;
+              errorDetalle = "Respuesta inesperada de Google Sheets (no JSON).";
+            }
+          } else {
+            needsNoCorsFallback = true;
+            errorDetalle = "Status " + response.status;
+          }
+        } catch (err) {
+          needsNoCorsFallback = true;
+          errorDetalle = "[" + (err.name || "Error") + "]: " + (err.message || String(err));
+          console.warn("Fallo capturado en fetch POST fallback:", err);
+        }
+
+        // En algunos navegadores móviles, la redirección 302 de Apps Script bloquea CORS en POST: intentar envío no-cors y verificar en nube
+        if (!isSuccess && needsNoCorsFallback) {
+          try {
+            await fetch(webhookUrl, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(postPayload)
+            });
+          } catch (_) {}
+        }
+
+        // Verificación obligatoria en la nube (GET ?accion=candidatos) antes de confirmar
+        if (!isSuccess) {
+          if (submitText) submitText.textContent = "Verificando registro...";
+          const checkDelays = [2200, 3000];
+          for (const waitMs of checkDelays) {
+            if (isSuccess) break;
+            try {
+              await new Promise(resolve => setTimeout(resolve, waitMs));
+              let lista = [];
+
+              try {
+                const localCheck = await fetch("/api/candidatos?_t=" + Date.now(), { cache: "no-store" });
+                if (localCheck.ok) {
+                  const localJson = await localCheck.json().catch(() => null);
+                  if (localJson && localJson.ok && Array.isArray(localJson.candidatos)) {
+                    lista = localJson.candidatos;
+                  }
+                }
+              } catch (_) {}
+
+              if (lista.length === 0) {
+                const sep = webhookUrl.includes("?") ? "&" : "?";
+                const checkUrl = webhookUrl + sep + "accion=candidatos&_t=" + Date.now();
+                const checkResp = await fetch(checkUrl, { cache: "no-store" });
+                if (checkResp.ok) {
+                  const checkText = await checkResp.text();
+                  let checkJson = null;
+                  try { checkJson = JSON.parse(checkText); } catch (_) {}
+                  if (checkJson && checkJson.status === "success" && Array.isArray(checkJson.data)) lista = checkJson.data;
+                  else if (Array.isArray(checkJson)) lista = checkJson;
+                  else if (checkJson && Array.isArray(checkJson.candidatos)) lista = checkJson.candidatos;
+                }
+              }
+
+              const existe = lista.some(item => {
+                const cod = String(item.Código || item.codigo || item.id || "").trim();
+                return cod === docId;
+              });
+
+              if (existe) {
+                isSuccess = true;
+                errorDetalle = "";
+                break;
+              }
+            } catch (errCheck) {
+              console.warn("Fallo durante verificación secundaria GET:", errCheck);
             }
           }
-        } catch (errCheck) {
-          console.warn("Fallo durante verificación secundaria GET:", errCheck);
         }
       }
 
       // Procesar resultado según éxito o fallo
       if (isSuccess) {
-        // (1) Limpia TODOS los campos del formulario, incluida la foto y su vista previa
+        // (1) Limpia TODOS los campos del formulario
         const formEl = document.getElementById("form-postulacion");
         if (formEl) formEl.reset();
-        removeSelectedPhoto();
 
         if (formEl) {
           const textInputs = formEl.querySelectorAll('input[type="text"], input[type="number"], input[type="tel"], textarea');
@@ -3086,12 +2909,36 @@
         }
         updateRecruitmentProgress();
 
-        // (2) Muestra un mensaje bien visible de "Postulación enviada con éxito" con el código del candidato
+        // (2) Mostrar confirmación visible con el código y enlace directo a WhatsApp para foto tipo carnet
         const candidateCode = (responsePayload && (responsePayload.codigo || responsePayload.id)) || docId;
+
+        // Mensaje automático estructurado para WhatsApp pidiendo foto tipo carnet con nombre y apellido
+        const msgWa = [
+          "¡Hola Tour Azul! 👋 Acabo de terminar mi registro de postulación para futuro guía del tour.",
+          "",
+          "👤 *Nombre y Apellido:* " + nombre,
+          "📄 *Código de postulación:* " + candidateCode,
+          "🎂 *Edad:* " + edad + " años",
+          "📱 *Teléfono / WhatsApp:* " + telefono,
+          "📍 *Zona:* " + zona,
+          "💼 *Experiencia:* " + experienciaVal,
+          "⏰ *Disponibilidad:* " + disponibilidadVal,
+          "🚌 *Punto de partida:* " + puntoPartidaVal,
+          "✨ *Motivación:* " + motivacion,
+          "🤭 *Talento:* " + talento,
+          "",
+          "📸 *Envío mi foto tipo carnet con mi nombre y apellido (" + nombre + ") para completar mi postulación.*"
+        ].join(String.fromCharCode(10));
+
+        const waFinalHref = "https://wa.me/" + APP_CONFIG.whatsappNumero + "?text=" + encodeURIComponent(msgWa);
 
         if (bannerExito) {
           const codeBanner = document.getElementById("postulacion-exito-codigo-banner");
           if (codeBanner) codeBanner.textContent = candidateCode;
+          const bannerWaBtn = document.getElementById("btn-banner-exito-wa");
+          if (bannerWaBtn) bannerWaBtn.href = waFinalHref;
+          const bannerPreview = document.getElementById("banner-exito-wa-preview");
+          if (bannerPreview) bannerPreview.textContent = msgWa;
           bannerExito.classList.remove("hidden");
           bannerExito.scrollIntoView({ behavior: "smooth", block: "center" });
         }
@@ -3100,35 +2947,19 @@
         const modalNombreEl = document.getElementById("modal-exito-nombre");
         const modalTelEl = document.getElementById("modal-exito-telefono");
         const modalFotoEl = document.getElementById("modal-exito-foto");
-
-        const tieneFotoAdjunta = Boolean(fotoFinal && fotoFinal !== "No adjunta");
-        const fotoNombre = recruitmentState.selectedPhotoFile ? recruitmentState.selectedPhotoFile.name : (tieneFotoAdjunta ? "Adjunta" : "No adjunta");
+        const modalPreviewEl = document.getElementById("modal-exito-wa-preview");
 
         if (modalIdEl) modalIdEl.textContent = candidateCode;
         if (modalNombreEl) modalNombreEl.textContent = nombre;
         if (modalTelEl) modalTelEl.textContent = telefono;
-        if (modalFotoEl) modalFotoEl.textContent = tieneFotoAdjunta ? ("Sí (" + fotoNombre + ")") : "No adjunta";
-
-        // Mensaje estructurado para WhatsApp oficial
-        const msgWa = [
-          "¡Hola Tour Azul! 👋 Deseo postularme a la convocatoria de tripulación:",
-          "",
-          "📄 Código de postulación: *" + candidateCode + "*",
-          "👤 Nombre: " + nombre,
-          "🎂 Edad: " + edad + " años",
-          "📱 Teléfono/WhatsApp: " + telefono,
-          "📍 Zona de residencia: " + zona,
-          "💼 Experiencia: " + (expChecked ? expChecked.value : "Con disposición de aprender"),
-          "⏰ Disponibilidad: " + (dispChecked ? dispChecked.value : "Fines de semana y feriados"),
-          "🚌 Punto de llegada: " + (puntoChecked ? puntoChecked.value : "Sí, sin inconvenientes."),
-          "✨ Motivación: " + motivacion,
-          (talento ? "🤭 Talento curioso: " + talento : ""),
-          (tieneFotoAdjunta ? "📷 Foto: Adjunta en mi postulación" : "📷 Foto: No adjunta")
-        ].filter(Boolean).join(String.fromCharCode(10));
+        if (modalFotoEl) {
+          modalFotoEl.textContent = "Enviar por WhatsApp (foto tipo carnet)";
+        }
+        if (modalPreviewEl) modalPreviewEl.textContent = msgWa;
 
         const waExitoBtn = document.getElementById("btn-modal-exito-wa");
         if (waExitoBtn) {
-          waExitoBtn.href = "https://wa.me/" + APP_CONFIG.whatsappNumero + "?text=" + encodeURIComponent(msgWa);
+          waExitoBtn.href = waFinalHref;
         }
 
         const modalExito = document.getElementById("modal-postulacion-exitosa");
@@ -3139,7 +2970,7 @@
 
         if (window.lucide) lucide.createIcons();
         if (typeof showToastNotification === "function") {
-          showToastNotification("¡Postulación enviada con éxito! Código: " + candidateCode, "success");
+          showToastNotification("¡Postulación registrada! Ahora envía tu foto tipo carnet por WhatsApp.", "success");
         }
 
         // Estados del botón: mientras envía deshabilitado. Si es éxito, muestra "Postulación enviada con éxito"
@@ -3147,8 +2978,8 @@
         if (submitText) submitText.textContent = "Postulación enviada con éxito";
 
         function enableOnNewFormFill() {
-          const bannerExito = document.getElementById("postulacion-banner-exito");
-          if (bannerExito) bannerExito.classList.add("hidden");
+          const bannerExitoEl = document.getElementById("postulacion-banner-exito");
+          if (bannerExitoEl) bannerExitoEl.classList.add("hidden");
 
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -3189,37 +3020,6 @@
       }
     }
     window.handleRecruitmentSubmit = handleRecruitmentSubmit;
-
-    // Sincronizar postulaciones pendientes cuando el dispositivo recupere conexión
-    async function syncPendingSubmissions() {
-      try {
-        const raw = localStorage.getItem("tour_azul_postulaciones_pendientes");
-        if (!raw) return;
-        const pend = JSON.parse(raw);
-        if (!Array.isArray(pend) || pend.length === 0) return;
-
-        const stillPending = [];
-        for (const item of pend) {
-          try {
-            const res = await fetch("/api/candidatos", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(item)
-            });
-            if (!res.ok) stillPending.push(item);
-          } catch (_) {
-            stillPending.push(item);
-          }
-        }
-        if (stillPending.length > 0) {
-          localStorage.setItem("tour_azul_postulaciones_pendientes", JSON.stringify(stillPending));
-        } else {
-          localStorage.removeItem("tour_azul_postulaciones_pendientes");
-        }
-      } catch (_) {}
-    }
-    window.addEventListener("online", syncPendingSubmissions);
-    setTimeout(syncPendingSubmissions, 2000);
 
     function closeRecruitmentSuccessModal() {
       const modal = document.getElementById("modal-postulacion-exitosa");
@@ -3458,46 +3258,14 @@
       '</div>';
 
       try {
-        const targetUrl = localStorage.getItem("tour_azul_sheets_webhook_url") ||
-                          (window.__TOUR_AZUL_WEBHOOK_URL) ||
-                          "";
-
         let rawItems = [];
-        if (targetUrl && targetUrl.startsWith("http")) {
-          const sep = targetUrl.includes("?") ? "&" : "?";
-          const gResp = await fetch(targetUrl + sep + "accion=candidatos&_t=" + Date.now());
-          if (gResp.ok) {
-            const gText = await gResp.text();
-            let gJson = null;
-            try { gJson = JSON.parse(gText); } catch (_) {}
-            if (gJson && gJson.status === "success" && Array.isArray(gJson.data)) {
-              rawItems = gJson.data;
-            } else if (Array.isArray(gJson)) {
-              rawItems = gJson;
-            } else if (gJson && Array.isArray(gJson.candidatos)) {
-              rawItems = gJson.candidatos;
-            }
-          }
-        } else {
-          // Si no hay Google Sheets conectado, consultar directamente al servidor local
-          const sResp = await fetch("/api/candidatos?sync=false");
-          if (sResp.ok) {
-            const sJson = await sResp.json();
-            if (sJson && Array.isArray(sJson.candidatos)) {
-              rawItems = sJson.candidatos;
-            }
-          }
+        const sResp = await fetch("/api/candidatos?_t=" + Date.now(), { cache: "no-store" });
+        const sJson = await sResp.json().catch(() => null);
+        if (!sResp.ok || !sJson || sJson.ok === false) {
+          throw new Error((sJson && sJson.error) || ("Error servidor HTTP " + sResp.status));
         }
-
-        const gText = await gResp.text();
-        let gJson = null;
-        try { gJson = JSON.parse(gText); } catch (_) {}
-        if (gJson && gJson.status === "success" && Array.isArray(gJson.data)) {
-          rawItems = gJson.data;
-        } else if (Array.isArray(gJson)) {
-          rawItems = gJson;
-        } else if (gJson && Array.isArray(gJson.candidatos)) {
-          rawItems = gJson.candidatos;
+        if (Array.isArray(sJson.candidatos)) {
+          rawItems = sJson.candidatos;
         }
 
         const items = rawItems.map((item, idx) => normalizarCandidatoPostulacion(item, idx)).filter(Boolean);
@@ -3701,17 +3469,18 @@
 
   // Fotos retro de fachada: decorativas, no interactivas
 
-    // Webhook de Google Apps Script (se sincroniza con /api/config o localStorage)
+    // Webhook de Google Apps Script (se sincroniza exclusivamente con la configuración en la nube / servidor)
     const ACTIVE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmgPJwdV2MfahHi_OQ_dJaMgb25585VLgpTtCXeG0iekM5zBm4H2BFCdteyVrdcB8-/exec";
-    let WEBHOOK_URL = localStorage.getItem("tour_azul_sheets_webhook_url") || ACTIVE_APPS_SCRIPT_URL;
+    let WEBHOOK_URL = ACTIVE_APPS_SCRIPT_URL;
+    window.__TOUR_AZUL_WEBHOOK_URL = WEBHOOK_URL;
 
     // Sincronizar dinámicamente con la configuración del servidor
-    fetch("/api/config")
+    fetch("/api/config", { cache: "no-store" })
       .then(r => r.json())
       .then(d => {
         if (d && d.config && d.config.webhookUrl) {
           WEBHOOK_URL = d.config.webhookUrl;
-          try { localStorage.setItem("tour_azul_sheets_webhook_url", WEBHOOK_URL); } catch(_) {}
+          window.__TOUR_AZUL_WEBHOOK_URL = WEBHOOK_URL;
         }
       })
       .catch(() => {});
