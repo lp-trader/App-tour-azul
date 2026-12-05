@@ -251,6 +251,16 @@ function doPost(e) {
       return jsonResponse(guardarPostulacionEnHoja(ss, data));
     }
 
+    // 3.1 ACTUALIZAR ESTADO DE CANDIDATO
+    if (accion === "actualizar_estado" || accion === "cambiar_estado") {
+      return jsonResponse(actualizarEstadoCandidatoPostulacion(ss, data));
+    }
+
+    // 3.2 ELIMINAR CANDIDATO
+    if (accion === "eliminar_candidato") {
+      return jsonResponse(eliminarCandidatoPostulacion(ss, data));
+    }
+
     // 4. OBTENER CANDIDATOS VÍA POST (Alternativa para clientes sin GET directo)
     if (accion === "candidatos" || accion === "obtener_candidatos" || accion === "postulaciones") {
       const candidatos = obtenerCandidatosPostulaciones(ss);
@@ -1051,6 +1061,8 @@ function guardarPostulacionEnHoja(ss, data) {
     }
   } else if (typeof rawFoto === "string" && (rawFoto.startsWith("http") || rawFoto.startsWith("/uploads"))) {
     foto = rawFoto;
+  } else if (typeof rawFoto === "string" && rawFoto.trim().length > 0) {
+    foto = rawFoto.trim();
   } else if (data.tieneFoto) {
     foto = data.fotoNombre ? ("Sí adjunta (" + data.fotoNombre + ")") : "Sí adjunta";
   }
@@ -1168,7 +1180,6 @@ function obtenerCandidatosPostulaciones(ss) {
     const cod = String(r[idxCodigo] || ("POST-" + i)).trim();
     const fechaVal = r[idxFecha] ? (r[idxFecha] instanceof Date ? Utilities.formatDate(r[idxFecha], Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss") : String(r[idxFecha])) : "";
     const edadVal = r[idxEdad] !== undefined ? r[idxEdad] : "--";
-    const telVal = String(r[idxTelefono] || "").trim();
     const zonVal = String(r[idxZona] || "").trim();
     const expVal = String(r[idxExp] || "").trim();
     const dispVal = String(r[idxDisp] || "").trim();
@@ -1184,7 +1195,7 @@ function obtenerCandidatosPostulaciones(ss) {
     }
     const estadoVal = String(r[idxEstado] || "Recibida").trim();
 
-    // Objeto compatible con ambas nomenclaturas (PascalCase y camelCase) para que AdminCandidatos.tsx lo lea sin problemas
+    // Objeto compatible con ambas nomenclaturas (PascalCase y camelCase) para que el Panel Admin lo lea sin problemas
     candidatos.push({
       id: cod,
       Código: cod,
@@ -1220,6 +1231,63 @@ function obtenerCandidatosPostulaciones(ss) {
 
   // Devolver del más reciente al más antiguo
   return candidatos.reverse();
+}
+
+/**
+ * Actualiza el estado de una postulación en la hoja correspondiente
+ */
+function actualizarEstadoCandidatoPostulacion(ss, data) {
+  let sheet = getHojaPostulaciones(ss);
+  if (!sheet) return { ok: false, error: "Hoja de postulaciones no encontrada" };
+
+  const codigo = String(data.codigo || data.id || data.Código || "").trim().toLowerCase();
+  const nuevoEstado = String(data.estado || data.Estado || "").trim();
+  if (!codigo || !nuevoEstado) {
+    return { ok: false, error: "Se requiere código y estado para actualizar." };
+  }
+
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length <= 1) return { ok: false, error: "Sin registros para actualizar." };
+
+  const headers = rows[0].map(h => String(h || "").trim().toLowerCase());
+  const idxCod = Math.max(0, headers.findIndex(h => h.includes("código") || h.includes("codigo") || h === "id"));
+  let idxEstado = headers.findIndex(h => h.includes("estado"));
+  if (idxEstado === -1) idxEstado = 12;
+
+  for (let i = 1; i < rows.length; i++) {
+    const rowCod = String(rows[i][idxCod] || "").trim().toLowerCase();
+    if (rowCod === codigo) {
+      sheet.getRange(i + 1, idxEstado + 1).setValue(nuevoEstado);
+      return { ok: true, status: "success", codigo: rows[i][idxCod], nuevoEstado };
+    }
+  }
+  return { ok: false, error: "No se encontró el candidato con código: " + codigo };
+}
+
+/**
+ * Elimina una fila de postulación por su código
+ */
+function eliminarCandidatoPostulacion(ss, data) {
+  let sheet = getHojaPostulaciones(ss);
+  if (!sheet) return { ok: false, error: "Hoja de postulaciones no encontrada" };
+
+  const codigo = String(data.codigo || data.id || data.Código || "").trim().toLowerCase();
+  if (!codigo) return { ok: false, error: "Se requiere código para eliminar." };
+
+  const rows = sheet.getDataRange().getValues();
+  if (rows.length <= 1) return { ok: false, error: "Sin registros para eliminar." };
+
+  const headers = rows[0].map(h => String(h || "").trim().toLowerCase());
+  const idxCod = Math.max(0, headers.findIndex(h => h.includes("código") || h.includes("codigo") || h === "id"));
+
+  for (let i = rows.length - 1; i >= 1; i--) {
+    const rowCod = String(rows[i][idxCod] || "").trim().toLowerCase();
+    if (rowCod === codigo) {
+      sheet.deleteRow(i + 1);
+      return { ok: true, status: "success", codigo: rows[i][idxCod], mensaje: "Postulación eliminada" };
+    }
+  }
+  return { ok: false, error: "No se encontró el candidato con código: " + codigo };
 }
 
 /**

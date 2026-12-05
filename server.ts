@@ -56,8 +56,9 @@ function requireAdminAuth(req: express.Request, res: express.Response, next: exp
   });
 }
 
-// URL predeterminada de Google Apps Script (vacía por defecto hasta que el usuario conecte su nueva hoja)
-const DEFAULT_WEBHOOK_URL = process.env.GOOGLE_SHEETS_WEBHOOK_URL || '';
+// URL predeterminada de Google Apps Script (respaldo activo en la nube)
+const DEFAULT_WEBHOOK_URL = process.env.GOOGLE_SHEETS_WEBHOOK_URL ||
+  'https://script.google.com/macros/s/AKfycbzmgPJwdV2MfahHi_OQ_dJaMgb25585VLgpTtCXeG0iekM5zBm4H2BFCdteyVrdcB8-/exec';
 
 function ensureDataFiles() {
   const dataDir = path.resolve('data');
@@ -221,7 +222,7 @@ async function forwardToGoogleSheets(candidate: any, webhookUrl: string): Promis
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout seguro
+    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout seguro para arranque en frío de Apps Script
 
     const res = await fetch(targetUrl, {
       method: 'POST',
@@ -253,6 +254,96 @@ async function forwardToGoogleSheets(candidate: any, webhookUrl: string): Promis
   } catch (err: any) {
     return { ok: false, statusText: err.message || String(err) };
   }
+}
+
+/**
+ * Consulta y normaliza las postulaciones directamente desde Google Sheets (fuente única en la nube)
+ */
+async function fetchCloudCandidatos(webhookUrl: string): Promise<any[]> {
+  const targetUrl = (webhookUrl && webhookUrl.startsWith('http')) ? webhookUrl : DEFAULT_WEBHOOK_URL;
+  if (!targetUrl || !targetUrl.startsWith('http')) {
+    throw new Error('Google Sheets no está conectado en la configuración.');
+  }
+
+  const sep = targetUrl.includes('?') ? '&' : '?';
+  const remoteUrl = `${targetUrl}${sep}accion=candidatos&_t=${Date.now()}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  const resp = await fetch(remoteUrl, {
+    signal: controller.signal,
+    headers: { 'Accept': 'application/json, text/plain, */*' }
+  });
+  clearTimeout(timeoutId);
+
+  if (!resp.ok) {
+    throw new Error(`Google Sheets respondió HTTP ${resp.status}`);
+  }
+
+  const text = await resp.text();
+  let json: any = null;
+  try {
+    json = JSON.parse(text);
+  } catch (_) {
+    throw new Error('Respuesta inesperada desde Google Sheets');
+  }
+
+  if (json && (json.ok === false || json.status === 'error')) {
+    throw new Error(json.error || json.message || 'Error reportado por Google Sheets');
+  }
+
+  let remotos: any[] = [];
+  if (json && json.status === 'success' && Array.isArray(json.data)) remotos = json.data;
+  else if (json && Array.isArray(json.postulaciones)) remotos = json.postulaciones;
+  else if (json && Array.isArray(json.candidatos)) remotos = json.candidatos;
+  else if (Array.isArray(json)) remotos = json;
+
+  return remotos
+    .map((r: any, idx: number) => {
+      const nom = String(r.nombre || r.Nombre || '').trim();
+      const tel = String(r.telefono ?? r.Teléfono ?? '').trim();
+      if (!nom && !tel) return null;
+
+      const rId = String(r.id || r.codigo || r.Código || `POST-${idx + 1}`).trim();
+      const rawFoto = String(r.fotoUrl || r.foto || r.Foto || '').trim();
+      const tieneFoto = Boolean(
+        r.tieneFoto ||
+        (rawFoto &&
+          rawFoto !== 'No adjunta' &&
+          !rawFoto.startsWith('Pendiente:') &&
+          (rawFoto.startsWith('http') || rawFoto.startsWith('data:image') || rawFoto.includes('drive.google.com')))
+      );
+
+      return {
+        ...r,
+        id: rId,
+        codigo: r.codigo || r.Código || rId,
+        Código: r.Código || r.codigo || rId,
+        nombre: nom || 'Aspirante sin nombre',
+        Nombre: nom || 'Aspirante sin nombre',
+        edad: r.edad !== undefined && r.edad !== '' ? r.edad : (r.Edad !== undefined && r.Edad !== '' ? r.Edad : '--'),
+        telefono: tel || '--',
+        Teléfono: tel || '--',
+        zona: r.zona || r.Zona || 'No indicada',
+        Zona: r.Zona || r.zona || 'No indicada',
+        experiencia: r.experiencia || r.Experiencia || '',
+        disponibilidad: r.disponibilidad || r.Disponibilidad || '',
+        punto_partida: r.punto_partida || r.puntoPartida || r['Punto de partida'] || '',
+        motivacion: r.motivacion || r.Motivación || '',
+        talento: r.talento || r.Talento || '',
+        foto: rawFoto || 'Pendiente: foto tipo carnet por WhatsApp',
+        Foto: rawFoto || 'Pendiente: foto tipo carnet por WhatsApp',
+        fotoUrl: rawFoto.startsWith('http') ? rawFoto : null,
+        tieneFoto,
+        estado: r.estado || r.Estado || 'Recibida',
+        Estado: r.Estado || r.estado || 'Recibida',
+        fecha: r.fecha || r.Fecha || r.createdAt || '',
+        Fecha: r.Fecha || r.fecha || r.createdAt || '',
+        _origen: 'sheets',
+        syncedToSheets: true
+      };
+    })
+    .filter(Boolean);
 }
 
 /**
@@ -445,40 +536,31 @@ async function startServer() {
 
   app.use('/uploads', express.static(path.resolve('public/uploads')));
 
-  // Endpoint universal para servir la fotografía de un candidato a cualquier dispositivo
-  app.get('/api/candidatos/:id/foto', (req, res) => {
+  // Endpoint universal para servir la fotografía de un candidato a cualquier dispositivo desde Google Sheets
+  app.get('/api/candidatos/:id/foto', async (req, res) => {
     const id = String(req.params.id || '').trim();
     if (!id) return res.status(404).send('ID de candidato no especificado');
 
-    // 1. Verificar si existe en disco en public/uploads
-    const uploadsDir = path.resolve('public/uploads');
-    const posibles = [`foto_${id}.jpg`, `foto_${id}.jpeg`, `foto_${id}.png`, `foto_${id}.webp`];
-    for (const f of posibles) {
-      const p = path.join(uploadsDir, f);
-      if (fs.existsSync(p)) {
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        return res.sendFile(p);
-      }
-    }
-
-    // 2. Verificar en la base de datos central data/candidatos.json
-    const list = getCandidatosList();
-    const cand = list.find(c => String(c.id || c.codigo || c.Código || '').toLowerCase() === id.toLowerCase());
-    if (cand) {
-      const pData = cand.fotoBase64 || cand.foto || cand.Foto;
-      if (pData && typeof pData === 'string' && pData.startsWith('data:image')) {
-        const matches = pData.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
-        if (matches) {
-          const mime = matches[1] === 'jpg' ? 'image/jpeg' : `image/${matches[1]}`;
-          res.setHeader('Content-Type', mime);
-          res.setHeader('Cache-Control', 'public, max-age=86400');
-          return res.send(Buffer.from(matches[2], 'base64'));
+    try {
+      const cfg = getConfig();
+      const cloudList = await fetchCloudCandidatos(cfg.webhookUrl || DEFAULT_WEBHOOK_URL);
+      const cand = cloudList.find(c => String(c.id || c.codigo || c.Código || '').toLowerCase() === id.toLowerCase());
+      if (cand) {
+        const pData = cand.fotoBase64 || cand.foto || cand.Foto;
+        if (pData && typeof pData === 'string' && pData.startsWith('data:image')) {
+          const matches = pData.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
+          if (matches) {
+            const mime = matches[1] === 'jpg' ? 'image/jpeg' : `image/${matches[1]}`;
+            res.setHeader('Content-Type', mime);
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            return res.send(Buffer.from(matches[2], 'base64'));
+          }
+        }
+        if (cand.fotoUrl && typeof cand.fotoUrl === 'string' && cand.fotoUrl.startsWith('http')) {
+          return res.redirect(cand.fotoUrl);
         }
       }
-      if (cand.fotoUrl && typeof cand.fotoUrl === 'string' && cand.fotoUrl.startsWith('http')) {
-        return res.redirect(cand.fotoUrl);
-      }
-    }
+    } catch (_) {}
 
     return res.status(404).send('Fotografía no disponible');
   });
@@ -656,117 +738,47 @@ async function startServer() {
     }
   });
 
-  // 6. Obtener Lista de Candidatos (Consulta servidor y nuevo Google Sheet)
-  app.get('/api/candidatos', async (req, res) => {
-    let localList = getCandidatosList();
+  // 6. Obtener Lista de Candidatos (Exclusivamente desde la nube Google Sheets, sin almacenamiento local)
+  app.get('/api/candidatos', async (_req, res) => {
     const cfg = getConfig();
-    const shouldSync = req.query.sync !== 'false';
-    const isWebhookConfigured = Boolean(cfg.webhookUrl && cfg.webhookUrl.startsWith('http'));
+    const activeUrl = (cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) ? cfg.webhookUrl : DEFAULT_WEBHOOK_URL;
+    const isWebhookConfigured = Boolean(activeUrl && activeUrl.startsWith('http'));
 
-    // Sincronizar con el nuevo Google Sheet si la URL está configurada
-    if (shouldSync && isWebhookConfigured) {
-      try {
-        const sep = cfg.webhookUrl.includes('?') ? '&' : '?';
-        const remoteUrl = `${cfg.webhookUrl}${sep}accion=candidatos&_t=${Date.now()}`;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-        const resp = await fetch(remoteUrl, { signal: controller.signal });
-        clearTimeout(timeoutId);
-
-        if (resp.ok) {
-          const json: any = await resp.json();
-          let remotos: any[] = [];
-          if (json && json.status === 'success' && Array.isArray(json.data)) remotos = json.data;
-          else if (Array.isArray(json)) remotos = json;
-
-          const localMap = new Map<string, number>();
-          localList.forEach((c: any, idx: number) => {
-            const key = String(c.id || c.codigo || c.Código || '').toLowerCase().trim();
-            if (key) localMap.set(key, idx);
-          });
-
-          let huboCambios = false;
-          for (const r of remotos) {
-            const nom = String(r.nombre || r.Nombre || '').trim();
-            const tel = String(r.telefono || r.Teléfono || '').trim();
-            if (!nom && !tel) continue;
-
-            const rId = String(r.id || r.codigo || r.Código || `POST-${Date.now()}`).trim();
-            const rIdKey = rId.toLowerCase();
-
-            const normalized: any = {
-              ...r,
-              id: rId,
-              codigo: r.codigo || r.Código || rId,
-              Código: r.Código || r.codigo || rId,
-              nombre: nom || 'Aspirante sin nombre',
-              Nombre: nom || 'Aspirante sin nombre',
-              edad: r.edad !== undefined && r.edad !== '' ? r.edad : (r.Edad !== undefined ? r.Edad : '--'),
-              telefono: tel || r.telefono || r.Teléfono || '--',
-              Teléfono: tel || r.Teléfono || r.telefono || '--',
-              zona: r.zona || r.Zona || 'No indicada',
-              Zona: r.Zona || r.zona || 'No indicada',
-              experiencia: r.experiencia || r.Experiencia || '',
-              disponibilidad: r.disponibilidad || r.Disponibilidad || '',
-              punto_partida: r.punto_partida || r.puntoPartida || r['Punto de partida'] || '',
-              motivacion: r.motivacion || r.Motivación || '',
-              talento: r.talento || r.Talento || '',
-              foto: r.foto || r.Foto || (r.tieneFoto ? 'Sí adjunta' : 'No adjunta'),
-              estado: r.estado || r.Estado || 'Recibida',
-              Estado: r.Estado || r.estado || 'Recibida',
-              fecha: r.fecha || r.Fecha || r.createdAt || new Date().toISOString(),
-              Fecha: r.Fecha || r.fecha || r.createdAt || new Date().toISOString(),
-              _origen: 'sheets',
-              syncedToSheets: true
-            };
-
-            const remoteFoto = String(r.foto || r.Foto || '').trim();
-            const remoteTieneFotoValida = remoteFoto.startsWith('http') || remoteFoto.startsWith('data:image') || remoteFoto.includes('drive.google.com');
-
-            if (localMap.has(rIdKey)) {
-              const idx = localMap.get(rIdKey)!;
-              const remoteEstado = r.estado || r.Estado;
-              if (remoteEstado && remoteEstado !== localList[idx].estado && remoteEstado !== localList[idx].Estado) {
-                localList[idx].estado = remoteEstado;
-                localList[idx].Estado = remoteEstado;
-                localList[idx].syncedToSheets = true;
-                huboCambios = true;
-              }
-              // Si Google Sheets trae una foto válida (ej: Google Drive thumbnail) y el registro local no la tenía
-              if (remoteTieneFotoValida && (!localList[idx].foto || localList[idx].foto === 'No adjunta' || localList[idx].foto === 'Sí adjunta')) {
-                localList[idx].foto = remoteFoto;
-                localList[idx].fotoUrl = remoteFoto;
-                huboCambios = true;
-              }
-            } else {
-              localList.unshift(normalized);
-              localMap.set(rIdKey, 0);
-              huboCambios = true;
-            }
-          }
-
-          if (huboCambios) {
-            saveCandidatosList(localList);
-          }
-        }
-      } catch (err) {
-        console.warn('Aviso sincronizando con nuevo Google Sheet:', err);
-      }
+    if (!isWebhookConfigured) {
+      return res.status(503).json({
+        ok: false,
+        error: 'El almacenamiento en la nube (Google Sheets) no está configurado.',
+        candidatos: [],
+        total: 0,
+        webhookConfigured: false
+      });
     }
 
-    res.json({
-      ok: true,
-      candidatos: localList,
-      total: localList.length,
-      webhookConfigured: isWebhookConfigured,
-      webhookUrl: cfg.webhookUrl,
-      sheetName: cfg.sheetName,
-      lastSync: new Date().toISOString()
-    });
+    try {
+      const cloudList = await fetchCloudCandidatos(activeUrl);
+      return res.json({
+        ok: true,
+        candidatos: cloudList,
+        total: cloudList.length,
+        source: 'google-sheets',
+        webhookConfigured: true,
+        webhookUrl: activeUrl,
+        sheetName: cfg.sheetName,
+        lastSync: new Date().toISOString()
+      });
+    } catch (err: any) {
+      console.error('Error consultando candidatos en Google Sheets:', err);
+      return res.status(502).json({
+        ok: false,
+        error: `No se pudo consultar la base en la nube (Google Sheets): ${err.message || String(err)}`,
+        candidatos: [],
+        total: 0,
+        webhookConfigured: true
+      });
+    }
   });
 
-  // 7. Registrar Postulación Válida desde el Formulario
+  // 7. Registrar Postulación Válida Directamente en la Nube (Google Sheets, sin guardado local)
   app.post('/api/candidatos', async (req, res) => {
     try {
       const data = req.body;
@@ -774,7 +786,6 @@ async function startServer() {
         return res.status(400).json({ ok: false, error: 'No se recibieron datos de postulación' });
       }
 
-      // Validaciones del formulario (con defaults amigables para evitar rechazos innecesarios)
       const nombre = String(data.nombre || data.Nombre || data.nombreCompleto || '').trim();
       if (!nombre || nombre.length < 2) {
         return res.status(400).json({ ok: false, error: 'El nombre completo es obligatorio y debe tener al menos 2 caracteres.' });
@@ -803,37 +814,8 @@ async function startServer() {
       const randomTag = Math.floor(1000 + Math.random() * 9000);
       const id = String(data.id || data.codigo || data.Código || `POST-${dateStr}-${randomTag}`).trim();
 
-      // Procesamiento local de foto (si se envió base64)
-      const rawPhoto = data.foto || data.fotoBase64 || data.Foto;
-      let fotoUrl = data.fotoUrl || null;
-      let fotoBase64 = null;
-
-      if (rawPhoto && typeof rawPhoto === 'string' && rawPhoto.startsWith('data:image')) {
-        fotoBase64 = rawPhoto;
-        try {
-          const uploadsDir = path.resolve('public/uploads');
-          if (!fs.existsSync(uploadsDir)) {
-            fs.mkdirSync(uploadsDir, { recursive: true });
-          }
-          const matches = rawPhoto.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
-          if (matches) {
-            const ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
-            const fileName = `foto_${id}.${ext}`;
-            const filePath = path.join(uploadsDir, fileName);
-            fs.writeFileSync(filePath, Buffer.from(matches[2], 'base64'));
-            fotoUrl = `/uploads/${fileName}`;
-          }
-        } catch (errFoto) {
-          console.warn('Aviso guardando imagen local:', errFoto);
-        }
-      } else if (rawPhoto && typeof rawPhoto === 'string' && (rawPhoto.startsWith('http') || rawPhoto.startsWith('/uploads'))) {
-        fotoUrl = rawPhoto;
-      }
-
-      // Si no tenemos URL estática pero sí base64, usar el endpoint dedicado
-      if (!fotoUrl && fotoBase64) {
-        fotoUrl = `/api/candidatos/${id}/foto`;
-      }
+      const rawPhoto = String(data.foto || data.Foto || '').trim();
+      const fotoValor = rawPhoto || 'Pendiente: foto tipo carnet por WhatsApp';
 
       const candidato: any = {
         id,
@@ -854,184 +836,205 @@ async function startServer() {
         motivacion,
         Motivación: motivacion,
         talento,
-        foto: fotoBase64 || fotoUrl || (data.tieneFoto ? (data.fotoNombre || 'Sí adjunta') : 'No adjunta'),
-        fotoBase64,
-        fotoUrl: fotoUrl || `/api/candidatos/${id}/foto`,
-        fotoNombre: data.fotoNombre || null,
-        tieneFoto: Boolean(fotoUrl || fotoBase64 || data.tieneFoto),
+        Talento: talento,
+        foto: fotoValor,
+        Foto: fotoValor,
+        fotoBase64: null,
+        fotoUrl: null,
+        fotoNombre: null,
+        tieneFoto: false,
         createdAt: data.createdAt || now.toISOString(),
         fecha: data.fecha || now.toLocaleString('es-VE'),
         estado: 'Recibida',
         Estado: 'Recibida',
         syncedToSheets: false,
-        _origen: 'server'
+        _origen: 'sheets'
       };
 
-      // 1. Guardar primero en la base de datos central del servidor (garantiza cero pérdidas)
-      const list = getCandidatosList();
-      const existingIdx = list.findIndex(c => String(c.id) === String(id) || String(c.codigo) === String(id));
-      if (existingIdx !== -1) {
-        list[existingIdx] = { ...list[existingIdx], ...candidato };
-      } else {
-        list.unshift(candidato);
-      }
-      saveCandidatosList(list);
-
-      // 2. Reenvío inmediato a Google Sheets (con timeout seguro)
       const cfg = getConfig();
-      const activeUrl = cfg.webhookUrl || DEFAULT_WEBHOOK_URL;
-      let sheetsResult = { ok: false, statusText: 'Google Sheets no configurado aún' };
+      const headerUrl = typeof req.headers['x-webhook-url'] === 'string' ? req.headers['x-webhook-url'].trim() : '';
+      const activeUrl = (headerUrl && headerUrl.startsWith('http'))
+        ? headerUrl
+        : ((cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) ? cfg.webhookUrl : DEFAULT_WEBHOOK_URL);
 
-      if (activeUrl && activeUrl.startsWith('http')) {
-        try {
-          sheetsResult = await forwardToGoogleSheets(candidato, activeUrl);
-          if (sheetsResult.ok) {
-            candidato.syncedToSheets = true;
-            const updatedIdx = list.findIndex(c => String(c.id) === String(id));
-            if (updatedIdx !== -1) {
-              list[updatedIdx].syncedToSheets = true;
-              saveCandidatosList(list);
-            }
-          }
-        } catch (errSync) {
-          console.warn('Aviso enviando postulación a Google Sheets:', errSync);
-        }
+      if (!activeUrl || !activeUrl.startsWith('http')) {
+        return res.status(503).json({
+          ok: false,
+          error: 'No hay conexión en la nube configurada para guardar la postulación.'
+        });
       }
 
-      console.log(`[Postulación registrada] Aspirante: "${nombre}" (${id}). Sincronizado a Sheets: ${candidato.syncedToSheets} (${sheetsResult.statusText || 'OK'})`);
+      const sheetsResult = await forwardToGoogleSheets(candidato, activeUrl);
 
-      // Siempre responder exitosamente si el registro local quedó guardado
-      res.json({
+      if (!sheetsResult.ok) {
+        console.error(`[Error postulación nube] Aspirante "${nombre}" (${id}):`, sheetsResult.statusText);
+        return res.status(502).json({
+          ok: false,
+          error: `No se pudo guardar la postulación en la nube: ${sheetsResult.statusText || 'Error de conexión con Google Sheets'}`,
+          syncedToSheets: false
+        });
+      }
+
+      candidato.syncedToSheets = true;
+      console.log(`[Postulación en la nube] Aspirante: "${nombre}" (${id}) guardado en Google Sheets.`);
+
+      return res.json({
         ok: true,
         id,
+        codigo: id,
         candidato,
-        syncedToSheets: candidato.syncedToSheets,
+        syncedToSheets: true,
         sheetsResult,
-        sheetsPending: !candidato.syncedToSheets
+        sheetsPending: false
       });
 
     } catch (errPost: any) {
       console.error('Error procesando POST /api/candidatos:', errPost);
-      res.status(500).json({ ok: false, error: errPost.message || 'Error interno al registrar la postulación' });
+      return res.status(500).json({ ok: false, error: errPost.message || 'Error interno al registrar la postulación' });
     }
   });
 
-  // 8. Actualizar Estado de un Candidato (Requiere autenticación admin)
+  // 8. Actualizar Estado de un Candidato en la Nube (Google Sheets)
   app.patch('/api/candidatos/:id', requireAdminAuth, async (req, res) => {
     try {
-      const targetId = String(req.params.id).trim().toLowerCase();
-      const { estado, notas } = req.body;
+      const targetId = String(req.params.id || req.query.id || req.body?.id || '').trim();
+      const { estado, notas } = req.body || {};
 
-      if (!estado && notas === undefined) {
-        return res.status(400).json({ ok: false, error: 'Nada para actualizar' });
+      if (!targetId || (!estado && notas === undefined)) {
+        return res.status(400).json({ ok: false, error: 'Datos incompletos para actualizar.' });
       }
 
-      const list = getCandidatosList();
-      const idx = list.findIndex(c =>
-        String(c.id || c.codigo || c.Código || '').trim().toLowerCase() === targetId
-      );
-
-      if (idx === -1) {
-        return res.status(404).json({ ok: false, error: 'Candidato no encontrado' });
-      }
-
-      if (estado) {
-        list[idx].estado = estado;
-        list[idx].Estado = estado;
-      }
-      if (notas !== undefined) {
-        list[idx].notas = notas;
-      }
-      list[idx].updatedAt = new Date().toISOString();
-
-      saveCandidatosList(list);
-
-      // Sincronizar actualización de estado con el nuevo Google Sheet
       const cfg = getConfig();
-      if (cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) {
-        try {
-          fetch(cfg.webhookUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              accion: 'actualizar_estado',
-              codigo: list[idx].id || list[idx].codigo,
-              id: list[idx].id || list[idx].codigo,
-              estado: list[idx].estado,
-              notas: list[idx].notas || ''
-            })
-          }).catch(errW => console.warn('Aviso notificando cambio de estado a Google Sheets:', errW));
-        } catch (_) {}
+      const activeUrl = (cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) ? cfg.webhookUrl : DEFAULT_WEBHOOK_URL;
+      if (!activeUrl || !activeUrl.startsWith('http')) {
+        return res.status(503).json({ ok: false, error: 'Google Sheets no configurado.' });
       }
 
-      res.json({ ok: true, candidato: list[idx], message: 'Estado actualizado correctamente' });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const resp = await fetch(activeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          accion: 'actualizar_estado',
+          codigo: targetId,
+          id: targetId,
+          estado,
+          notas: notas !== undefined ? notas : undefined
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      const text = await resp.text();
+      let json: any = null;
+      try { json = JSON.parse(text); } catch (_) {}
+
+      if (json && (json.ok === false || json.status === 'error')) {
+        return res.status(502).json({
+          ok: false,
+          error: json.error || 'No se pudo actualizar el estado en Google Sheets. Si usas Code.gs antiguo, actualiza el script en tu hoja.'
+        });
+      }
+
+      if (!resp.ok) {
+        return res.status(502).json({ ok: false, error: `Error HTTP ${resp.status} en Google Sheets` });
+      }
+
+      return res.json({
+        ok: true,
+        id: targetId,
+        estado,
+        message: 'Estado actualizado en Google Sheets'
+      });
     } catch (err: any) {
-      res.status(500).json({ ok: false, error: err.message || String(err) });
+      return res.status(500).json({ ok: false, error: err.message || String(err) });
     }
   });
 
-  // 9. Eliminar Candidato (Requiere autenticación admin)
-  app.delete('/api/candidatos/:id', requireAdminAuth, (req, res) => {
+  // 9. Eliminar Candidato en la Nube (Google Sheets)
+  app.delete('/api/candidatos/:id', requireAdminAuth, async (req, res) => {
     try {
-      const targetId = String(req.params.id).trim().toLowerCase();
-      let list = getCandidatosList();
-      const initialLen = list.length;
-      list = list.filter(c =>
-        String(c.id || c.codigo || c.Código || '').trim().toLowerCase() !== targetId
-      );
-
-      if (list.length === initialLen) {
-        return res.status(404).json({ ok: false, error: 'Candidato no encontrado' });
+      const targetId = String(req.params.id || req.query.id || '').trim();
+      if (!targetId) {
+        return res.status(400).json({ ok: false, error: 'ID no especificado' });
       }
 
-      saveCandidatosList(list);
-      res.json({ ok: true, message: 'Candidato eliminado del registro' });
+      const cfg = getConfig();
+      const activeUrl = (cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) ? cfg.webhookUrl : DEFAULT_WEBHOOK_URL;
+      if (!activeUrl || !activeUrl.startsWith('http')) {
+        return res.status(503).json({ ok: false, error: 'Google Sheets no configurado.' });
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const resp = await fetch(activeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          accion: 'eliminar_candidato',
+          codigo: targetId,
+          id: targetId
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      const text = await resp.text();
+      let json: any = null;
+      try { json = JSON.parse(text); } catch (_) {}
+
+      if (json && (json.ok === false || json.status === 'error')) {
+        return res.status(502).json({
+          ok: false,
+          error: json.error || 'No se pudo eliminar en Google Sheets.'
+        });
+      }
+
+      if (!resp.ok) {
+        return res.status(502).json({ ok: false, error: `Error HTTP ${resp.status} en Google Sheets` });
+      }
+
+      return res.json({ ok: true, message: 'Candidato eliminado en Google Sheets' });
     } catch (err: any) {
-      res.status(500).json({ ok: false, error: err.message || String(err) });
+      return res.status(500).json({ ok: false, error: err.message || String(err) });
     }
   });
 
-  // 10. Sincronizar Postulaciones Pendientes hacia el Nuevo Google Sheet (Requiere autenticación admin)
+  // 10. Refrescar y validar sincronización con Google Sheets (Requiere autenticación admin)
   app.post('/api/sync-sheets', requireAdminAuth, async (_req, res) => {
     const cfg = getConfig();
-    if (!cfg.webhookUrl || !cfg.webhookUrl.startsWith('http')) {
+    const activeUrl = (cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) ? cfg.webhookUrl : DEFAULT_WEBHOOK_URL;
+    if (!activeUrl || !activeUrl.startsWith('http')) {
       return res.status(400).json({
         ok: false,
-        message: 'No se puede sincronizar: Debes configurar primero la URL del nuevo Apps Script en el panel.'
+        message: 'No se puede sincronizar: Google Sheets no configurado.'
       });
     }
 
-    const list = getCandidatosList();
-    let exitosas = 0;
-    let fallidas = 0;
-
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i];
-      if (!c.syncedToSheets) {
-        const resEnvio = await forwardToGoogleSheets(c, cfg.webhookUrl);
-        if (resEnvio.ok) {
-          list[i].syncedToSheets = true;
-          exitosas++;
-        } else {
-          fallidas++;
-        }
-      }
+    try {
+      const cloudList = await fetchCloudCandidatos(activeUrl);
+      return res.json({
+        ok: true,
+        total: cloudList.length,
+        exitosas: cloudList.length,
+        fallidas: 0,
+        message: `Sincronización en la nube verificada (${cloudList.length} postulaciones en Google Sheets).`
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        ok: false,
+        message: `Error consultando Google Sheets: ${err.message || err}`
+      });
     }
-
-    saveCandidatosList(list);
-    res.json({
-      ok: true,
-      total: list.length,
-      exitosas,
-      fallidas,
-      message: `Sincronización completada en la pestaña "${cfg.sheetName}". Exitosas: ${exitosas}. Fallidas: ${fallidas}.`
-    });
   });
 
-  // 11. Exportar Candidatos a CSV (Compatible con Microsoft Excel)
-  app.get('/api/candidatos/export.csv', (_req, res) => {
+  // 11. Exportar Candidatos desde Google Sheets a CSV (Compatible con Microsoft Excel)
+  app.get('/api/candidatos/export.csv', async (_req, res) => {
     try {
-      const list = getCandidatosList();
+      const cfg = getConfig();
+      const activeUrl = (cfg.webhookUrl && cfg.webhookUrl.startsWith('http')) ? cfg.webhookUrl : DEFAULT_WEBHOOK_URL;
+      const list = await fetchCloudCandidatos(activeUrl);
       const headers = [
         'Código',
         'Fecha Registro',
@@ -1067,9 +1070,9 @@ async function startServer() {
         escapeCsv(c.punto_partida || c.puntoPartida || c['Punto de partida'] || ''),
         escapeCsv(c.motivacion || c.Motivación || ''),
         escapeCsv(c.talento || c.Talento || ''),
-        escapeCsv(c.foto || c.Foto || (c.tieneFoto ? 'Sí adjunta' : 'No adjunta')),
+        escapeCsv(c.foto || c.Foto || 'Pendiente: foto tipo carnet por WhatsApp'),
         escapeCsv(c.estado || c.Estado || 'Recibida'),
-        escapeCsv(c.syncedToSheets ? 'Sí' : 'No')
+        escapeCsv('Sí')
       ].join(','));
 
       const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
@@ -1078,7 +1081,7 @@ async function startServer() {
       res.setHeader('Content-Disposition', 'attachment; filename="postulaciones_tour_azul.csv"');
       res.send(csvContent);
     } catch (err: any) {
-      res.status(500).send(`Error generando CSV: ${err.message}`);
+      res.status(500).send(`Error generando CSV desde Google Sheets: ${err.message}`);
     }
   });
 

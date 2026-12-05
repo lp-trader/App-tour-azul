@@ -202,7 +202,7 @@ export default function App() {
       setIsAuthenticated(true);
       setShowPasswordModal(false);
       setIsAdminView(true);
-      window.history.pushState(null, '', '#/admin');
+      window.history.pushState(null, '', initialAdminTab === 'candidatos' ? '#/admin-candidatos' : '#/admin');
       setValidandoLogin(false);
       // Notificar al servidor en segundo plano y registrar sesión en el backend
       fetch('/api/admin/login', {
@@ -239,7 +239,7 @@ export default function App() {
         setIsAuthenticated(true);
         setShowPasswordModal(false);
         setIsAdminView(true);
-        window.history.pushState(null, '', '#/admin');
+        window.history.pushState(null, '', initialAdminTab === 'candidatos' ? '#/admin-candidatos' : '#/admin');
       } else {
         setPasswordError((data && data.error) || 'Clave incorrecta. Solo el administrador tiene acceso a este panel.');
       }

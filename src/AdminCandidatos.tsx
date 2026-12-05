@@ -147,40 +147,21 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
   const getEstado = (c: Candidato): string => String(c.Estado || c.estado || "Recibida").trim();
   const getFecha = (c: Candidato): string => String(c.Fecha || c.fecha || c.createdAt || "").trim();
 
-  // 1. Cargar configuración del servidor central (con soporte para almacenamiento local y fallback)
+  // 1. Cargar configuración del servidor central (sin almacenamiento local)
   const cargarConfiguracionServidor = async () => {
-    const cachedUrl = localStorage.getItem('tour_azul_sheets_webhook_url');
-    const cachedSheet = localStorage.getItem('tour_azul_sheet_name');
-    const defaultUrl = '';
-
-    if (cachedUrl && cachedUrl.startsWith('http')) {
-      setScriptUrl(cachedUrl);
-      setInputUrl(cachedUrl);
-    } else {
-      setScriptUrl(defaultUrl);
-      setInputUrl(defaultUrl);
-    }
-
-    if (cachedSheet) {
-      setSheetName(cachedSheet);
-      setInputSheetName(cachedSheet);
-    }
-
     try {
-      const res = await fetch('/api/config');
+      const res = await fetch('/api/config', { cache: 'no-store' });
       if (res.ok) {
         const text = await res.text();
         let data: any = null;
         try { data = JSON.parse(text); } catch (_) {}
         if (data && data.config) {
           const urlGuardada = data.config.webhookUrl ? String(data.config.webhookUrl).trim() : '';
-          // Si el usuario no tenía ya una URL guardada en este navegador, usar la del servidor
-          if (urlGuardada && urlGuardada.startsWith('http') && (!cachedUrl || !cachedUrl.startsWith('http'))) {
+          if (urlGuardada && urlGuardada.startsWith('http')) {
             setScriptUrl(urlGuardada);
             setInputUrl(urlGuardada);
-            localStorage.setItem('tour_azul_sheets_webhook_url', urlGuardada);
           }
-          if (data.config.sheetName && !cachedSheet) {
+          if (data.config.sheetName) {
             setSheetName(data.config.sheetName);
             setInputSheetName(data.config.sheetName);
           }
@@ -194,7 +175,7 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
     }
   };
 
-  // 2. Cargar candidatos EXCLUSIVAMENTE desde Apps Script mediante fetch GET
+  // 2. Cargar candidatos EXCLUSIVAMENTE desde la nube (/api/candidatos -> Google Sheets)
   const cargarCandidatos = useCallback(async (silencioso: boolean = false) => {
     if (!silencioso) {
       setCargando(true);
@@ -203,48 +184,17 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
     }
     setError(null);
 
-    const targetUrl = scriptUrl || localStorage.getItem('tour_azul_sheets_webhook_url') || '';
-
     try {
-      const sep = targetUrl.includes('?') ? '&' : '?';
-      const remoteUrl = `${targetUrl}${sep}accion=candidatos&_t=${Date.now()}`;
-      let remotos: any[] = [];
-      let exitoDirecto = false;
-
-      try {
-        const respSheets = await fetch(remoteUrl);
-        if (respSheets.ok) {
-          const textSheets = await respSheets.text();
-          let json: any = null;
-          try { json = JSON.parse(textSheets); } catch (_) {}
-          if (json && json.status === 'success' && Array.isArray(json.data)) {
-            remotos = json.data;
-            exitoDirecto = true;
-          } else if (Array.isArray(json)) {
-            remotos = json;
-            exitoDirecto = true;
-          } else if (json && Array.isArray(json.candidatos)) {
-            remotos = json.candidatos;
-            exitoDirecto = true;
-          }
-        }
-      } catch (errDirect) {
-        console.warn("Aviso consultando Google Sheets directamente, intentando /api/candidatos:", errDirect);
+      const respApi = await fetch(`/api/candidatos?_t=${Date.now()}`, { cache: 'no-store' });
+      const jsonApi = await respApi.json().catch(() => null);
+      if (!respApi.ok || !jsonApi || jsonApi.ok === false) {
+        throw new Error((jsonApi && jsonApi.error) || `Error HTTP ${respApi.status}`);
       }
 
-      // Si la consulta directa al Apps Script no arrojó datos (por CORS, bloqueo de navegador o error), consultar vía backend
-      if (!exitoDirecto || remotos.length === 0) {
-        try {
-          const respApi = await fetch('/api/candidatos');
-          if (respApi.ok) {
-            const jsonApi = await respApi.json();
-            if (jsonApi && Array.isArray(jsonApi.candidatos)) {
-              remotos = jsonApi.candidatos;
-            }
-          }
-        } catch (errApi) {
-          console.warn("Aviso consultando /api/candidatos:", errApi);
-        }
+      const remotos: any[] = Array.isArray(jsonApi.candidatos) ? jsonApi.candidatos : [];
+      if (jsonApi.webhookUrl && !scriptUrl) {
+        setScriptUrl(jsonApi.webhookUrl);
+        setInputUrl(jsonApi.webhookUrl);
       }
 
       const listadoFinal: Candidato[] = remotos.map((r, idx) => {
@@ -289,13 +239,9 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
 
       setCandidatos(candidatosValidos);
       setUltimaActualizacion(new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-
-      if (candidatosValidos.length === 0 && remotos.length === 0) {
-        // No hay registros aún en la hoja
-      }
-    } catch (errSheets) {
+    } catch (errSheets: any) {
       console.warn("Aviso consultando candidatos:", errSheets);
-      setError('No se pudieron recuperar las postulaciones. Verifica la conexión a internet o que el Webhook esté implementado con acceso "Cualquier usuario" (Anyone).');
+      setError(errSheets?.message || 'No se pudieron recuperar las postulaciones desde la nube.');
     } finally {
       if (!silencioso) setCargando(false);
       setActualizandoSilencioso(false);
@@ -335,31 +281,25 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
         headers: getAuthHeaders(),
         body: JSON.stringify({ estado: nuevoEstado })
       });
-      if (!res.ok) {
-        // Enviar directamente a Google Apps Script si el endpoint backend devolvió 404
-        const targetUrl = scriptUrl || localStorage.getItem('tour_azul_sheets_webhook_url') || '';
-        if (targetUrl && targetUrl.startsWith('http')) {
-          await fetch(targetUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ accion: 'actualizar_estado', id, estado: nuevoEstado })
-          });
-        }
+      if (!res.ok && scriptUrl && scriptUrl.startsWith('http')) {
+        await fetch(scriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ accion: 'actualizar_estado', id, estado: nuevoEstado })
+        });
       }
     } catch (err) {
-      // Reintentar directamente con Google Sheets si hay URL configurada
-      try {
-        const targetUrl = scriptUrl || localStorage.getItem('tour_azul_sheets_webhook_url') || '';
-        if (targetUrl && targetUrl.startsWith('http')) {
-          await fetch(targetUrl, {
+      if (scriptUrl && scriptUrl.startsWith('http')) {
+        try {
+          await fetch(scriptUrl, {
             method: 'POST',
             mode: 'no-cors',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({ accion: 'actualizar_estado', id, estado: nuevoEstado })
           });
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     } finally {
       setGuardandoEstadoId(null);
     }
@@ -491,16 +431,10 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
       return;
     }
 
-    // Guardar inmediatamente en localStorage del navegador
-    if (limpiaUrl) {
-      localStorage.setItem('tour_azul_sheets_webhook_url', limpiaUrl);
-    }
-    localStorage.setItem('tour_azul_sheet_name', limpiaSheet);
-
     setScriptUrl(limpiaUrl);
     setSheetName(limpiaSheet);
 
-    // Intentar sincronizar con el backend
+    // Guardar en el servidor central
     try {
       await fetch('/api/config', {
         method: 'POST',
@@ -571,40 +505,17 @@ export const AdminCandidatos: React.FC<AdminCandidatosProps> = ({ onBack, onLogo
         estado: "Recibida"
       };
 
-      const targetWebhook = scriptUrl || localStorage.getItem('tour_azul_sheets_webhook_url');
-      let sheetsOk = false;
-
-      try {
-        const res = await fetch(`/api/candidatos?webhookUrl=${encodeURIComponent(targetWebhook || '')}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-webhook-url': targetWebhook || '' },
-          body: JSON.stringify(payload)
-        });
-        const text = await res.text();
-        let data: any = null;
-        try { data = JSON.parse(text); } catch (_) {}
-        if (data && data.ok) {
-          sheetsOk = Boolean(data.syncedToSheets);
-        }
-      } catch (_) {}
-
-      // Envío directo a Google Sheets si tenemos URL
-      if (!sheetsOk && targetWebhook && targetWebhook.startsWith('http')) {
-        try {
-          await fetch(targetWebhook, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ accion: 'candidato', ...payload })
-          });
-          sheetsOk = true;
-        } catch (_) {}
-      }
-
-      if (sheetsOk) {
-        alert(`¡Prueba exitosa! 🎉 Se registró y se envió a la pestaña "${sheetName}" de tu Google Sheet.`);
+      const targetWebhook = scriptUrl || '';
+      const res = await fetch(`/api/candidatos${targetWebhook ? `?webhookUrl=${encodeURIComponent(targetWebhook)}` : ''}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(targetWebhook ? { 'x-webhook-url': targetWebhook } : {}) },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.ok) {
+        alert(`¡Prueba exitosa! 🎉 Se registró en la nube y se envió a tu Google Sheet.`);
       } else {
-        alert(`Postulación de prueba guardada localmente. Configura la URL del Webhook para sincronizarla con Google Sheets.`);
+        alert(`No se pudo registrar en la nube: ${(data && data.error) || 'Error conectando con Google Sheets'}`);
       }
       await cargarCandidatos(false);
     } catch (e: any) {

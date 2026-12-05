@@ -162,9 +162,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
   const [clienteDetalle, setClienteDetalle] = useState<ClienteGeneral | null>(null);
   const [copiadoTelefonos, setCopiadoTelefonos] = useState<boolean>(false);
 
-  // Datos de candidatos (segundo plano)
+  // Datos de candidatos (sincronizados exclusivamente en la nube)
   const [candidatos, setCandidatos] = useState<Candidato[]>([]);
   const [cargandoCandidatos, setCargandoCandidatos] = useState<boolean>(true);
+  const [actualizandoCandidatos, setActualizandoCandidatos] = useState<boolean>(false);
+  const [errorCandidatos, setErrorCandidatos] = useState<string | null>(null);
+  const [ultimaSyncCandidatos, setUltimaSyncCandidatos] = useState<string>('');
   const [busquedaCandidato, setBusquedaCandidato] = useState<string>('');
   const [filtroEstadoCandidato, setFiltroEstadoCandidato] = useState<string>('todos');
   const [candidatoSeleccionado, setCandidatoSeleccionado] = useState<Candidato | null>(null);
@@ -273,28 +276,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
     }
   }, []);
 
-  // Cargar Candidatos (sincronizados en vivo con servidor y Google Sheets)
-  const cargarCandidatos = useCallback(async () => {
-    setCargandoCandidatos(true);
+  // Cargar Candidatos (exclusivamente desde la nube Google Sheets, sin almacenamiento local)
+  const cargarCandidatos = useCallback(async (silencioso: boolean = false) => {
+    if (!silencioso) {
+      setCargandoCandidatos(true);
+    } else {
+      setActualizandoCandidatos(true);
+    }
+    setErrorCandidatos(null);
     try {
-      const res = await fetch('/api/candidatos');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.ok && Array.isArray(data.candidatos)) {
-          setCandidatos(data.candidatos);
-        }
+      const res = await fetch(`/api/candidatos?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.ok === false) {
+        throw new Error((data && data.error) || `Error HTTP ${res.status} al consultar la nube`);
       }
-    } catch (e) {
-      console.warn('Error cargando candidatos:', e);
+      if (Array.isArray(data.candidatos)) {
+        setCandidatos(data.candidatos);
+        setUltimaSyncCandidatos(
+          new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      }
+    } catch (e: any) {
+      console.warn('Error cargando candidatos desde la nube:', e);
+      setErrorCandidatos(e?.message || 'No se pudieron consultar las postulaciones en la nube.');
     } finally {
       setCargandoCandidatos(false);
+      setActualizandoCandidatos(false);
     }
   }, []);
 
   // Cargar Configuración de Google Sheets
   const cargarConfig = useCallback(async () => {
     try {
-      const res = await fetch('/api/config');
+      const res = await fetch('/api/config', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data.ok && data.config) {
@@ -311,7 +325,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
     cargarReservas();
     cargarViajes();
     cargarClientes();
-    cargarCandidatos();
+    cargarCandidatos(false);
     cargarConfig();
   }, [cargarReservas, cargarViajes, cargarClientes, cargarCandidatos, cargarConfig]);
 
@@ -324,9 +338,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
     } else if (activeTab === 'clientes') {
       cargarClientes();
     } else if (activeTab === 'candidatos') {
-      cargarCandidatos();
+      cargarCandidatos(false);
     }
   }, [activeTab, cargarViajes, cargarReservas, cargarClientes, cargarCandidatos]);
+
+  // Auto-sincronización entre dispositivos en vivo cuando se visualizan postulaciones
+  useEffect(() => {
+    if (activeTab !== 'candidatos') return;
+
+    const handleFocusRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        cargarCandidatos(true);
+      }
+    };
+
+    window.addEventListener('focus', handleFocusRefresh);
+    document.addEventListener('visibilitychange', handleFocusRefresh);
+    const intervalId = window.setInterval(() => {
+      cargarCandidatos(true);
+    }, 25000);
+
+    return () => {
+      window.removeEventListener('focus', handleFocusRefresh);
+      document.removeEventListener('visibilitychange', handleFocusRefresh);
+      window.clearInterval(intervalId);
+    };
+  }, [activeTab, cargarCandidatos]);
 
   // Forzar sincronización de reservas a Google Sheets
   const handleSincronizarReservas = async () => {
@@ -391,7 +428,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
         setConfigSheets(data.config);
         setInputUrl('');
         setResultadoTest(null);
-        try { localStorage.removeItem('tour_azul_sheets_webhook_url'); } catch (_) {}
         alert('Google Sheets desconectado con éxito. Ahora puedes conectar tu nueva hoja.');
       }
     } catch (e: any) {
@@ -459,7 +495,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
       if (data.ok) {
         setConfigSheets(data.config);
         setEditandoUrl(false);
-        try { localStorage.setItem('tour_azul_sheets_webhook_url', clean); } catch (_) {}
         alert('URL de Google Sheets guardada con éxito.');
       }
     } catch (e: any) {
@@ -493,8 +528,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
     }
   };
 
-  // Actualizar estado de un candidato (guía postulante)
+  // Actualizar estado de un candidato (guía postulante) en la nube
   const handleCambiarEstadoCandidato = async (idCandidato: string, nuevoEstado: string) => {
+    const prevList = candidatos;
     setCandidatos(prev => prev.map(c => {
       if (String(c.id || c.codigo || c.Código) === String(idCandidato)) {
         return { ...c, estado: nuevoEstado, Estado: nuevoEstado };
@@ -511,30 +547,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
         headers: getAuthHeaders(),
         body: JSON.stringify({ estado: nuevoEstado })
       });
-      if (res.ok) {
-        await cargarCandidatos();
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        await cargarCandidatos(true);
+      } else {
+        setCandidatos(prevList);
+        setErrorCandidatos((data && data.error) || 'No se pudo actualizar el estado en la nube.');
       }
-    } catch (e) {
-      console.warn('Error actualizando estado de candidato:', e);
+    } catch (e: any) {
+      setCandidatos(prevList);
+      setErrorCandidatos(e?.message || 'Error de conexión al actualizar estado.');
     }
   };
 
-  // Eliminar postulación de candidato
+  // Eliminar postulación de candidato en la nube
   const handleEliminarCandidato = async (idCandidato: string, nombreCandidato: string) => {
-    if (!window.confirm(`¿Deseas eliminar la postulación de "${nombreCandidato}" (${idCandidato})?`)) return;
+    if (!window.confirm(`¿Deseas eliminar la postulación de "${nombreCandidato}" (${idCandidato}) de la nube?`)) return;
 
+    const prevList = candidatos;
     setCandidatos(prev => prev.filter(c => String(c.id || c.codigo || c.Código) !== String(idCandidato)));
     if (candidatoSeleccionado && String(candidatoSeleccionado.id || candidatoSeleccionado.codigo || candidatoSeleccionado.Código) === String(idCandidato)) {
       setCandidatoSeleccionado(null);
     }
 
     try {
-      await fetch(`/api/candidatos/${encodeURIComponent(idCandidato)}`, {
+      const res = await fetch(`/api/candidatos/${encodeURIComponent(idCandidato)}`, {
         method: 'DELETE',
         headers: getAuthHeaders()
       });
-    } catch (e) {
-      console.warn('Error eliminando candidato:', e);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setCandidatos(prevList);
+        setErrorCandidatos((data && data.error) || 'No se pudo eliminar el registro en la nube.');
+      }
+    } catch (e: any) {
+      setCandidatos(prevList);
+      setErrorCandidatos(e?.message || 'Error de conexión al eliminar.');
     }
   };
 
@@ -2236,14 +2284,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
             <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <h2 className="font-title font-black text-lg md:text-xl uppercase text-slate-900 flex items-center gap-2">
-                    <span>Postulaciones de Futuros Guías</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-title font-black text-lg md:text-xl uppercase text-slate-900">
+                      Postulaciones de Futuros Guías
+                    </h2>
                     <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-bold font-sans">
                       {candidatosFiltrados.length} de {candidatos.length}
                     </span>
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Registros del formulario «Únete al equipo». Al finalizar su postulación, cada aspirante recibe enlace directo a WhatsApp para enviar su foto tipo carnet.
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                      <span className={`w-2 h-2 rounded-full bg-emerald-500 ${actualizandoCandidatos ? 'animate-ping' : 'animate-pulse'}`}></span>
+                      <span>En la nube · Todos tus dispositivos</span>
+                      {ultimaSyncCandidatos && <span className="text-emerald-600/80 font-mono">({ultimaSyncCandidatos})</span>}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Todos los registros llegan directo a la nube para que puedas verlos desde computadora, tablet o teléfono. Al finalizar su postulación, cada aspirante recibe enlace directo a WhatsApp para enviar su foto tipo carnet.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -2256,7 +2311,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
                   </a>
                   <button
                     type="button"
-                    onClick={cargarCandidatos}
+                    onClick={() => cargarCandidatos(false)}
                     disabled={cargandoCandidatos}
                     className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer disabled:opacity-50"
                   >
@@ -2264,6 +2319,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBack, onLogout, authTo
                   </button>
                 </div>
               </div>
+
+              {errorCandidatos && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-medium">
+                    <span>⚠️</span>
+                    <span>{errorCandidatos}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => cargarCandidatos(false)}
+                    className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer transition"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              )}
 
               {/* Búsqueda y Filtro de Estado */}
               <div className="flex flex-wrap items-center gap-3">

@@ -1061,17 +1061,18 @@ ${retroPhotosModalsHtml}
   <script>
 ${recruitmentClientCode}
 ${retroPhotosClientCode}
-    // Webhook de Google Apps Script (se sincroniza con /api/config o localStorage)
+    // Webhook de Google Apps Script (se sincroniza exclusivamente con la configuración en la nube / servidor)
     const ACTIVE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmgPJwdV2MfahHi_OQ_dJaMgb25585VLgpTtCXeG0iekM5zBm4H2BFCdteyVrdcB8-/exec";
-    let WEBHOOK_URL = localStorage.getItem("tour_azul_sheets_webhook_url") || ACTIVE_APPS_SCRIPT_URL;
+    let WEBHOOK_URL = ACTIVE_APPS_SCRIPT_URL;
+    window.__TOUR_AZUL_WEBHOOK_URL = WEBHOOK_URL;
 
     // Sincronizar dinámicamente con la configuración del servidor
-    fetch("/api/config")
+    fetch("/api/config", { cache: "no-store" })
       .then(r => r.json())
       .then(d => {
         if (d && d.config && d.config.webhookUrl) {
           WEBHOOK_URL = d.config.webhookUrl;
-          try { localStorage.setItem("tour_azul_sheets_webhook_url", WEBHOOK_URL); } catch(_) {}
+          window.__TOUR_AZUL_WEBHOOK_URL = WEBHOOK_URL;
         }
       })
       .catch(() => {});

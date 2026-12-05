@@ -850,9 +850,6 @@ export const recruitmentClientCode = `
     };
     window.APP_CONFIG = APP_CONFIG;
 
-    // Clave para almacenamiento local de postulaciones (persistencia directa en navegador)
-    const STORAGE_KEY_POSTULACIONES = "tour_azul_postulaciones";
-
     let adminPostulacionesCache = [];
     let currentAdminFilter = "todas";
 
@@ -1167,11 +1164,20 @@ export const recruitmentClientCode = `
         ? crypto.randomUUID()
         : ("POST-" + Date.now() + "-" + Math.random().toString(36).substring(2, 9));
 
-      // 3. Preparar payload con ID (la foto tipo carnet se envía directamente por WhatsApp)
-      const DEFAULT_SHEETS_WEBHOOK = "";
-      const webhookUrl = localStorage.getItem("tour_azul_sheets_webhook_url") ||
-                         (window.__TOUR_AZUL_WEBHOOK_URL) ||
-                         DEFAULT_SHEETS_WEBHOOK;
+      // 3. Preparar payload con ID (la foto tipo carnet se envía directamente por WhatsApp; almacenamiento exclusivo en la nube)
+      let webhookUrl = window.__TOUR_AZUL_WEBHOOK_URL || "";
+      if (!webhookUrl) {
+        try {
+          const cfgResp = await fetch("/api/config", { cache: "no-store" });
+          if (cfgResp.ok) {
+            const cfgData = await cfgResp.json();
+            if (cfgData && cfgData.config && cfgData.config.webhookUrl) {
+              webhookUrl = cfgData.config.webhookUrl;
+              window.__TOUR_AZUL_WEBHOOK_URL = webhookUrl;
+            }
+          }
+        } catch (_) {}
+      }
 
       const experienciaVal = expChecked ? expChecked.value : "Con disposición de aprender";
       const disponibilidadVal = dispChecked ? dispChecked.value : "Fines de semana y feriados";
@@ -1432,37 +1438,6 @@ export const recruitmentClientCode = `
     }
     window.handleRecruitmentSubmit = handleRecruitmentSubmit;
 
-    // Sincronizar postulaciones pendientes cuando el dispositivo recupere conexión
-    async function syncPendingSubmissions() {
-      try {
-        const raw = localStorage.getItem("tour_azul_postulaciones_pendientes");
-        if (!raw) return;
-        const pend = JSON.parse(raw);
-        if (!Array.isArray(pend) || pend.length === 0) return;
-
-        const stillPending = [];
-        for (const item of pend) {
-          try {
-            const res = await fetch("/api/candidatos", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(item)
-            });
-            if (!res.ok) stillPending.push(item);
-          } catch (_) {
-            stillPending.push(item);
-          }
-        }
-        if (stillPending.length > 0) {
-          localStorage.setItem("tour_azul_postulaciones_pendientes", JSON.stringify(stillPending));
-        } else {
-          localStorage.removeItem("tour_azul_postulaciones_pendientes");
-        }
-      } catch (_) {}
-    }
-    window.addEventListener("online", syncPendingSubmissions);
-    setTimeout(syncPendingSubmissions, 2000);
-
     function closeRecruitmentSuccessModal() {
       const modal = document.getElementById("modal-postulacion-exitosa");
       if (modal) {
@@ -1700,34 +1675,14 @@ export const recruitmentClientCode = `
       '</div>';
 
       try {
-        const targetUrl = localStorage.getItem("tour_azul_sheets_webhook_url") ||
-                          (window.__TOUR_AZUL_WEBHOOK_URL) ||
-                          "";
-
         let rawItems = [];
-        if (targetUrl && targetUrl.startsWith("http")) {
-          const sep = targetUrl.includes("?") ? "&" : "?";
-          const gResp = await fetch(targetUrl + sep + "accion=candidatos&_t=" + Date.now());
-          if (gResp.ok) {
-            const gText = await gResp.text();
-            let gJson = null;
-            try { gJson = JSON.parse(gText); } catch (_) {}
-            if (gJson && gJson.status === "success" && Array.isArray(gJson.data)) {
-              rawItems = gJson.data;
-            } else if (Array.isArray(gJson)) {
-              rawItems = gJson;
-            } else if (gJson && Array.isArray(gJson.candidatos)) {
-              rawItems = gJson.candidatos;
-            }
-          }
-        } else {
-          const sResp = await fetch("/api/candidatos");
-          if (sResp.ok) {
-            const sJson = await sResp.json();
-            if (sJson && Array.isArray(sJson.candidatos)) {
-              rawItems = sJson.candidatos;
-            }
-          }
+        const sResp = await fetch("/api/candidatos?_t=" + Date.now(), { cache: "no-store" });
+        const sJson = await sResp.json().catch(() => null);
+        if (!sResp.ok || !sJson || sJson.ok === false) {
+          throw new Error((sJson && sJson.error) || ("Error servidor HTTP " + sResp.status));
+        }
+        if (Array.isArray(sJson.candidatos)) {
+          rawItems = sJson.candidatos;
         }
 
         const items = rawItems.map((item, idx) => normalizarCandidatoPostulacion(item, idx)).filter(Boolean);
